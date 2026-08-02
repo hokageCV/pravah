@@ -13,7 +13,8 @@ DB_MIGRATING = 'false'
 APP_ENV = 'production'
 DATABASE_URL = ''
 DATABASE_AUTH_TOKEN = ''
-FRONTEND_URL = ''
+FRONTEND_URLS = ''
+BREVO_FROM_EMAIL = ''
 
 [env.dev.vars]
 JWT_SECRET = ''
@@ -24,5 +25,5 @@ DB_MIGRATING = 'false'
 APP_ENV = 'development'
 DATABASE_URL = ''
 DATABASE_AUTH_TOKEN = ''
-FRONTEND_URL = 'http://localhost:3001'
-
+FRONTEND_URLS = 'http://localhost:3001'
+BREVO_FROM_EMAIL = ''

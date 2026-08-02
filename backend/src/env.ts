@@ -20,6 +20,8 @@ const envSchema = z.object({
       });
     }, 'FRONTEND_URLS must be a comma-separated list of valid URLs'),
   JWT_SECRET: z.string().min(1, 'JWT_SECRET is required').optional(),
+  BREVO_API_KEY: z.string().min(1, 'BREVO_API_KEY is required'),
+  BREVO_FROM_EMAIL: z.string().email('BREVO_FROM_EMAIL must be a valid email'),
   PORT: z
     .string()
     .regex(/^\d+$/, 'PORT must be a valid number')

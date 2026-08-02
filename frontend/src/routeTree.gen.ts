@@ -20,7 +20,9 @@ import { Route as HabitsCreateImport } from './routes/habits/create'
 import { Route as GroupsCreateImport } from './routes/groups/create'
 import { Route as GoalsCreateImport } from './routes/goals/create'
 import { Route as AuthSignupImport } from './routes/auth/signup'
+import { Route as AuthResetPasswordImport } from './routes/auth/reset-password'
 import { Route as AuthLoginImport } from './routes/auth/login'
+import { Route as AuthForgotPasswordImport } from './routes/auth/forgot-password'
 import { Route as HabitsHabitIdIndexImport } from './routes/habits/$habitId/index'
 import { Route as GroupsGroupIdIndexImport } from './routes/groups/$groupId/index'
 import { Route as HabitsHabitIdEditImport } from './routes/habits/$habitId/edit'
@@ -82,9 +84,21 @@ const AuthSignupRoute = AuthSignupImport.update({
   getParentRoute: () => rootRoute,
 } as any)
 
+const AuthResetPasswordRoute = AuthResetPasswordImport.update({
+  id: '/auth/reset-password',
+  path: '/auth/reset-password',
+  getParentRoute: () => rootRoute,
+} as any)
+
 const AuthLoginRoute = AuthLoginImport.update({
   id: '/auth/login',
   path: '/auth/login',
+  getParentRoute: () => rootRoute,
+} as any)
+
+const AuthForgotPasswordRoute = AuthForgotPasswordImport.update({
+  id: '/auth/forgot-password',
+  path: '/auth/forgot-password',
   getParentRoute: () => rootRoute,
 } as any)
 
@@ -144,11 +158,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileImport
       parentRoute: typeof rootRoute
     }
+    '/auth/forgot-password': {
+      id: '/auth/forgot-password'
+      path: '/auth/forgot-password'
+      fullPath: '/auth/forgot-password'
+      preLoaderRoute: typeof AuthForgotPasswordImport
+      parentRoute: typeof rootRoute
+    }
     '/auth/login': {
       id: '/auth/login'
       path: '/auth/login'
       fullPath: '/auth/login'
       preLoaderRoute: typeof AuthLoginImport
+      parentRoute: typeof rootRoute
+    }
+    '/auth/reset-password': {
+      id: '/auth/reset-password'
+      path: '/auth/reset-password'
+      fullPath: '/auth/reset-password'
+      preLoaderRoute: typeof AuthResetPasswordImport
       parentRoute: typeof rootRoute
     }
     '/auth/signup': {
@@ -224,7 +252,9 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/info': typeof InfoRoute
   '/profile': typeof ProfileRoute
+  '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/login': typeof AuthLoginRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/signup': typeof AuthSignupRoute
   '/goals/create': typeof GoalsCreateRoute
   '/groups/create': typeof GroupsCreateRoute
@@ -241,7 +271,9 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/info': typeof InfoRoute
   '/profile': typeof ProfileRoute
+  '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/login': typeof AuthLoginRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/signup': typeof AuthSignupRoute
   '/goals/create': typeof GoalsCreateRoute
   '/groups/create': typeof GroupsCreateRoute
@@ -259,7 +291,9 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/info': typeof InfoRoute
   '/profile': typeof ProfileRoute
+  '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/login': typeof AuthLoginRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/signup': typeof AuthSignupRoute
   '/goals/create': typeof GoalsCreateRoute
   '/groups/create': typeof GroupsCreateRoute
@@ -278,7 +312,9 @@ export interface FileRouteTypes {
     | '/about'
     | '/info'
     | '/profile'
+    | '/auth/forgot-password'
     | '/auth/login'
+    | '/auth/reset-password'
     | '/auth/signup'
     | '/goals/create'
     | '/groups/create'
@@ -294,7 +330,9 @@ export interface FileRouteTypes {
     | '/about'
     | '/info'
     | '/profile'
+    | '/auth/forgot-password'
     | '/auth/login'
+    | '/auth/reset-password'
     | '/auth/signup'
     | '/goals/create'
     | '/groups/create'
@@ -310,7 +348,9 @@ export interface FileRouteTypes {
     | '/about'
     | '/info'
     | '/profile'
+    | '/auth/forgot-password'
     | '/auth/login'
+    | '/auth/reset-password'
     | '/auth/signup'
     | '/goals/create'
     | '/groups/create'
@@ -328,7 +368,9 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   InfoRoute: typeof InfoRoute
   ProfileRoute: typeof ProfileRoute
+  AuthForgotPasswordRoute: typeof AuthForgotPasswordRoute
   AuthLoginRoute: typeof AuthLoginRoute
+  AuthResetPasswordRoute: typeof AuthResetPasswordRoute
   AuthSignupRoute: typeof AuthSignupRoute
   GoalsCreateRoute: typeof GoalsCreateRoute
   GroupsCreateRoute: typeof GroupsCreateRoute
@@ -345,7 +387,9 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   InfoRoute: InfoRoute,
   ProfileRoute: ProfileRoute,
+  AuthForgotPasswordRoute: AuthForgotPasswordRoute,
   AuthLoginRoute: AuthLoginRoute,
+  AuthResetPasswordRoute: AuthResetPasswordRoute,
   AuthSignupRoute: AuthSignupRoute,
   GoalsCreateRoute: GoalsCreateRoute,
   GroupsCreateRoute: GroupsCreateRoute,
@@ -371,7 +415,9 @@ export const routeTree = rootRoute
         "/about",
         "/info",
         "/profile",
+        "/auth/forgot-password",
         "/auth/login",
+        "/auth/reset-password",
         "/auth/signup",
         "/goals/create",
         "/groups/create",
@@ -395,8 +441,14 @@ export const routeTree = rootRoute
     "/profile": {
       "filePath": "profile.tsx"
     },
+    "/auth/forgot-password": {
+      "filePath": "auth/forgot-password.tsx"
+    },
     "/auth/login": {
       "filePath": "auth/login.tsx"
+    },
+    "/auth/reset-password": {
+      "filePath": "auth/reset-password.tsx"
     },
     "/auth/signup": {
       "filePath": "auth/signup.tsx"

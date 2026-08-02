@@ -1,11 +1,13 @@
 import { useMutation } from '@tanstack/react-query';
-import { Link, useRouter } from '@tanstack/react-router';
+import { Link, useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
 import { BASE_URL } from '../../constants';
 import { useAuthStore } from './auth.store';
 import { PasswordInput } from './password';
 
 export function Login() {
+  let { resetSuccess } = useSearch({ from: '/auth/login' });
+
   let [formData, setFormData] = useState({
     username: '',
     email: '',
@@ -58,6 +60,12 @@ export function Login() {
       <div className='bg-c-surface border border-border rounded-2xl shadow-md p-8 w-full max-w-md'>
         <h2 className='text-xl font-semibold text-c-text mb-4'>Log In</h2>
 
+        {resetSuccess && (
+          <p className='text-green-600 mb-4'>
+            Password reset successfully. Please log in with your new password.
+          </p>
+        )}
+
         {mutation.isError && (
           <p className='text-red-600 mb-4'>Login failed. Please try again.</p>
         )}
@@ -107,6 +115,16 @@ export function Login() {
             className='text-c-accent hover:underline font-medium'
           >
             Sign up
+          </Link>
+        </p>
+
+        <p className='mt-2 text-sm text-c-text'>
+          Forgot your password?{' '}
+          <Link
+            to='/auth/forgot-password'
+            className='text-c-accent hover:underline font-medium'
+          >
+            Reset it
           </Link>
         </p>
       </div>

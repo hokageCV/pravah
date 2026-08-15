@@ -2,6 +2,7 @@
   "name": "pravah-backend",
   "scripts": {
     "dev": "wrangler dev --env dev",
+    "reset-password": "node scripts/reset-password.mjs",
     "deploy": "wrangler deploy --minify",
     "lint": "biome lint --write ",
     "format": "biome format --write"

@@ -86,7 +86,9 @@ export function LogModal({ habit, onClose, showDate = false }: LogModalProps) {
                     onChange={() => setGoalLevel(goal.level)}
                     className='radio radio-lg bg-c-surface checked:bg-c-accent-subtle'
                   />
-                  <div className='font-medium text-sm text-c-text'>{goal.level}</div>
+                  <div className='font-medium text-sm text-c-text'>
+                    {goal.level}
+                  </div>
                   <div className='text-sm pl-3 text-c-text-muted'>
                     {capitalize(goal.description)}
                   </div>
@@ -131,22 +133,25 @@ function DateSelector({
   selectedDate: string;
   onDateChange: (dateString: string) => void;
 }) {
-  const today = new Date().toISOString().split('T')[0];
-  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000)
-    .toISOString()
-    .split('T')[0];
-
-  const options = [
-    { label: 'Today', value: today },
-    { label: 'Yesterday', value: yesterday },
-  ];
+  const options = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const value = d.toISOString().split('T')[0];
+    let label: string;
+    if (i === 0) label = 'Today';
+    else if (i === 1) label = 'Yesterday';
+    else
+      label = d.toLocaleDateString('en-US', {
+        weekday: 'short',
+        day: 'numeric',
+      });
+    return { label, value };
+  });
 
   return (
     <div className='mb-4'>
-      <label className='block text-sm font-medium text-c-text mb-2'>
-        Date
-      </label>
-      <div className='flex gap-2'>
+      <label className='block text-sm font-medium text-c-text mb-2'>Date</label>
+      <div className='flex gap-2 flex-wrap'>
         {options.map((option) => (
           <button
             key={option.value}

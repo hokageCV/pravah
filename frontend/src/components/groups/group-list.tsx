@@ -60,36 +60,48 @@ export function GroupList() {
     }
   };
 
-  if (isLoading && !storedGroups?.length) return <p>Loading groups...</p>;
-  if (isError) return <p>Error loading groups: {error?.message}</p>;
+  if (isLoading && !storedGroups?.length)
+    return <p className='py-6 text-sm text-c-text-muted'>Loading groups...</p>;
+  if (isError)
+    return (
+      <p className='rounded-lg bg-c-primary/10 px-3 py-2 text-sm text-c-primary'>
+        Error loading groups: {error?.message}
+      </p>
+    );
   if (!groups || groups.length === 0)
-    return <p className='text-c-text-muted'>No groups found.</p>;
+    return (
+      <section className='rounded-xl border border-c-border bg-c-surface p-4 shadow-sm sm:p-5'>
+        <p className='text-sm text-c-text-muted'>No groups found.</p>
+      </section>
+    );
 
   return (
-    <ul className='grid gap-y-1 max-w-2xs'>
+    <ul className='divide-y divide-c-border/70 rounded-xl border border-c-border bg-c-surface px-4 shadow-sm sm:px-5'>
       {groups
         .filter((group) => group && group.id != null)
         .map((group) => (
           <li
             key={group.id}
-            className='grid grid-cols-[1fr_auto_auto] items-center rounded-md p-1 hover:bg-c-surface transition'
+            className='grid grid-cols-[1fr_auto_auto] items-center gap-2 py-3'
           >
             <Link
               to='/groups/$groupId'
               params={{ groupId: group.id.toString() }}
+              className='min-w-0 rounded-md text-sm font-medium text-c-text transition-colors hover:text-c-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent'
             >
-              <span>{capitalize(group.name)}</span>
+              <span className='block truncate'>{capitalize(group.name)}</span>
             </Link>
 
-            <div className='flex gap-1 max-w-sm'>
+            <div className='flex max-w-sm items-center gap-0.5'>
               {group.ownerId == userId && <AddMembers group={group} />}
               <AddHabits group={group} />
             </div>
 
             {group.ownerId == userId && (
               <button
+                type='button'
                 onClick={() => handleDelete(group)}
-                className='p-1 text-c-text-muted hover:cursor-pointer'
+                className='grid size-8 cursor-pointer place-items-center rounded-md text-c-text-muted transition-colors hover:bg-c-primary/10 hover:text-c-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-c-primary'
                 aria-label={`Delete ${group.name}`}
               >
                 <DeleteSvg className='w-4 h-4' />

@@ -13,7 +13,7 @@ export function GoalList() {
   let { habitId: habitIdParam } = useParams({ strict: false });
   let habitId = Number(habitIdParam);
 
-  let { goals: storedGoals, setGoals, removeGoal } = useGoalStore();
+  let { goals: storedGoals, removeGoal } = useGoalStore();
 
   let currentHabitGoals = storedGoals.filter((g) => g.habitId === habitId);
   let hasGoals = currentHabitGoals.length > 0;
@@ -31,10 +31,13 @@ export function GoalList() {
 
   useEffect(() => {
     if (fetchedGoals) {
-      let otherHabitGoals = storedGoals.filter((g) => g.habitId !== habitId);
-      setGoals([...otherHabitGoals, ...fetchedGoals]);
+      let goalStore = useGoalStore.getState();
+      let otherHabitGoals = goalStore.goals.filter(
+        (goal) => goal.habitId !== habitId,
+      );
+      goalStore.setGoals([...otherHabitGoals, ...fetchedGoals]);
     }
-  }, [fetchedGoals]);
+  }, [fetchedGoals, habitId]);
 
   let handleDelete = async (goal: Goal) => {
     if (confirm(`Delete "${goal.description}"?`)) {
@@ -52,53 +55,56 @@ export function GoalList() {
 
   let goals = hasGoals ? currentHabitGoals : fetchedGoals || [];
 
-  if (isLoading && !hasGoals) return <div>Loading goals...</div>;
-  if (isError) return <div>Error: {(error as Error).message}</div>;
-  if (!goals.length) return <div>No goals found.</div>;
+  if (isLoading && !hasGoals)
+    return <p className='py-4 text-sm text-c-text-muted'>Loading goals...</p>;
+  if (isError)
+    return (
+      <p className='rounded-lg bg-c-primary/10 px-3 py-2 text-sm text-c-primary'>
+        Error: {(error as Error).message}
+      </p>
+    );
+  if (!goals.length)
+    return (
+      <p className='py-4 text-sm leading-relaxed text-c-text-muted'>
+        No goals yet. Add one to define what progress looks like.
+      </p>
+    );
 
   return (
-    <>
-      <ul className='list'>
-        {goals
-          .sort((a, b) => a.level.localeCompare(b.level))
-          .map((goal) => (
-            <li
-              key={goal.id}
-              className='list-row p-2 border-none shadow shadow-sm m-1 bg-c-surface'
-            >
-              <div>
-                <strong>
-                  <span className='outline outline-c-accent-subtle text-c-text py-1 px-2 rounded-md'>
-                    {goal.level}
-                  </span>
-                </strong>
-              </div>
-              <div>
-                <span className='font-normal'>
-                  {capitalize(goal.description)}
-                </span>
-              </div>
-
-              <div className='inline-flex items-center gap-2 mt-1'>
-                <Link
-                  to='/goals/$goalId/edit'
-                  params={{ goalId: goal.id.toString() }}
-                  className='text-c-text-muted font-light cursor-pointer'
-                >
-                  <EditSvg />
-                </Link>
-              </div>
-              <div className='inline-flex items-center gap-2 mt-1'>
-                <button
-                  onClick={() => handleDelete(goal)}
-                  className='text-c-text-muted font-light cursor-pointer'
-                >
-                  <DeleteSvg />
-                </button>
-              </div>
-            </li>
-          ))}
-      </ul>
-    </>
+    <ul className='space-y-2'>
+      {[...goals]
+        .sort((a, b) => a.level.localeCompare(b.level))
+        .map((goal) => (
+          <li
+            key={goal.id}
+            className='flex min-w-0 items-center gap-3 rounded-xl border border-c-border bg-c-background/40 px-3 py-2.5'
+          >
+            <span className='grid size-7 shrink-0 place-items-center rounded-lg border border-c-accent/50 text-xs font-bold text-c-text'>
+              {goal.level}
+            </span>
+            <span className='min-w-0 flex-1 truncate text-sm text-c-text'>
+              {capitalize(goal.description)}
+            </span>
+            <div className='flex shrink-0 items-center gap-1'>
+              <Link
+                to='/goals/$goalId/edit'
+                params={{ goalId: goal.id.toString() }}
+                aria-label={`Edit goal ${goal.level}`}
+                className='grid size-8 cursor-pointer place-items-center rounded-lg text-c-text-muted transition-colors hover:bg-c-surface-muted hover:text-c-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-c-accent'
+              >
+                <EditSvg aria-hidden='true' focusable='false' />
+              </Link>
+              <button
+                type='button'
+                onClick={() => handleDelete(goal)}
+                aria-label={`Delete goal ${goal.level}`}
+                className='grid size-8 cursor-pointer place-items-center rounded-lg text-c-text-muted transition-colors hover:bg-c-primary/10 hover:text-c-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-c-primary'
+              >
+                <DeleteSvg aria-hidden='true' focusable='false' />
+              </button>
+            </div>
+          </li>
+        ))}
+    </ul>
   );
 }

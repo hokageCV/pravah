@@ -15,10 +15,11 @@ export function DayCell({
   habitId,
   habitCreatedAt,
 }: DayCellProps) {
-  if (!dayObj || !dayObj.date) return <div key={index} />;
+  if (!dayObj || !dayObj.date)
+    return <div className='aspect-square' aria-hidden='true' />;
   if (!habitCreatedAt) {
     console.warn('habitCreatedAt is undefined in DayCell', { habitId, index });
-    return <div key={index} />;
+    return <div className='aspect-square' aria-hidden='true' />;
   }
 
   let dayDateStr = dayObj.date;
@@ -28,39 +29,49 @@ export function DayCell({
   let createdAtDateStr = habitCreatedAt.split('T')[0];
   let today = new Date().toISOString().split('T')[0];
 
-  let hasGoal = !!goalLevel;
+  let isToday = dayDateStr === today;
+  let isUnavailable =
+    (dayDateStr < createdAtDateStr && !goalLevel) || dayDateStr > today;
+  let isMiss = !isUnavailable && !goalLevel && !isToday;
+  let cellClass = 'bg-c-goal-miss/15 text-c-text-muted';
+  let status = 'No progress';
 
-  let highlightClass = '';
-  if (dayDateStr < createdAtDateStr && !hasGoal)
-    highlightClass = 'bg-c-surface-muted text-c-text';
-  else if (dayDateStr > today)
-    highlightClass = 'bg-c-surface-muted text-c-text';
-  else if (hasGoal) {
-    if (goalLevel === 'A') highlightClass = 'bg-c-goal-a  text-white';
-    else if (goalLevel === 'B') highlightClass = 'bg-c-goal-b text-white';
-    else if (goalLevel === 'C') highlightClass = 'bg-c-goal-c text-white';
-  } else if (dayDateStr === today) {
-    highlightClass = 'bg-c-surface-muted text-c-text';
-  } else if (!hasGoal) highlightClass = 'bg-c-goal-miss text-c-text';
-
-  let isGoalMiss = highlightClass.includes('bg-c-goal-miss');
-  let isValidGoal = ['bg-c-goal-a', 'bg-c-goal-b', 'bg-c-goal-c'].some((cls) =>
-    highlightClass.includes(cls),
-  );
-  let opacityClass = '';
-  if (isGoalMiss) opacityClass = 'opacity-15';
-  else if (!isValidGoal) opacityClass = 'opacity-50';
+  if (isMiss) {
+    cellClass = '';
+  } else if (isUnavailable) {
+    cellClass = 'bg-c-surface-muted/60 text-c-text-muted';
+    status =
+      dayDateStr < createdAtDateStr ? 'Before habit started' : 'Upcoming';
+  } else if (goalLevel === 'A') {
+    cellClass = 'bg-c-goal-a text-white';
+    status = 'Goal A';
+  } else if (goalLevel === 'B') {
+    cellClass = 'bg-c-goal-b text-[#2f2418] dark:text-white';
+    status = 'Goal B';
+  } else if (goalLevel === 'C') {
+    cellClass = 'bg-c-goal-c text-[#2f2418] dark:text-white';
+    status = 'Goal C';
+  } else if (isToday) {
+    cellClass = 'bg-c-surface-muted text-c-text';
+  }
 
   return (
     <div
-      key={index}
-      className={`p-1 rounded text-center ${highlightClass} ${isGoalMiss ? 'scale-25 rounded-4xl' : 'rounded-xs'}`}
+      className={`grid aspect-square place-items-center rounded-[4px] text-[10px] font-semibold ${cellClass} ${isToday ? 'ring-2 ring-c-accent ring-offset-1 ring-offset-c-surface' : ''}`}
+      title={`${dayDateStr}: ${status}`}
+      role='img'
+      aria-label={`${dayDateStr}: ${status}`}
     >
-      <span
-        className={` ${opacityClass} ${dayDateStr === today ? '' : 'invisible select-none'}`}
-      >
-        {dayDateStr === today ? dayDateStr.split('-')[2] : '88'}
-      </span>
+      {isMiss ? (
+        <span
+          className='size-1.5 rounded-full bg-c-goal-miss'
+          aria-hidden='true'
+        />
+      ) : (
+        <span className={isToday ? '' : 'invisible select-none'}>
+          {isToday ? dayDateStr.split('-')[2] : '88'}
+        </span>
+      )}
     </div>
   );
 }

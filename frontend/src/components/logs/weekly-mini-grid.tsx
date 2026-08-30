@@ -26,7 +26,11 @@ function getGoalClass(goalLevel: string | undefined): string {
   return '';
 }
 
-export function WeeklyMiniGrid({ logs, habitId, habitCreatedAt }: WeeklyMiniGridProps) {
+export function WeeklyMiniGrid({
+  logs,
+  habitId,
+  habitCreatedAt,
+}: WeeklyMiniGridProps) {
   let weekDates = useMemo(() => getWeekDates(), []);
   let logMap = useMemo(() => {
     let map = new Map<string, string>();
@@ -42,7 +46,7 @@ export function WeeklyMiniGrid({ logs, habitId, habitCreatedAt }: WeeklyMiniGrid
   let today = new Date().toISOString().split('T')[0];
 
   return (
-    <div className='flex gap-1.5 sm:gap-1'>
+    <div className='flex gap-1.5'>
       {weekDates.map((date) => {
         let key = `${habitId}_${date}`;
         let goalLevel = logMap.get(key);
@@ -54,8 +58,8 @@ export function WeeklyMiniGrid({ logs, habitId, habitCreatedAt }: WeeklyMiniGrid
         let isFuture = date > today;
         let isBeforeCreation = date < createdAtDateStr;
 
-        if (isFuture || isBeforeCreation) {
-          bgClass = 'bg-c-surface-muted opacity-30';
+        if (isFuture || (isBeforeCreation && !goalLevel)) {
+          bgClass = 'bg-c-surface-muted opacity-60';
         } else if (goalLevel) {
           bgClass = getGoalClass(goalLevel);
           showLevel = true;
@@ -65,18 +69,27 @@ export function WeeklyMiniGrid({ logs, habitId, habitCreatedAt }: WeeklyMiniGrid
         }
 
         let dayLabel = isToday ? date.split('-')[2] : '';
-        let innerOpacity = isDot ? 'opacity-15' : '';
+        let innerOpacity = isDot ? 'opacity-40' : '';
         let showNumber = isToday;
 
         return (
           <div
             key={date}
-            className={`w-6 h-6 sm:w-7 sm:h-7 p-1 rounded text-center text-xs font-medium ${bgClass} ${isDot ? 'scale-25 rounded-4xl' : 'rounded-xs'} ${!showLevel && !isFuture && !isBeforeCreation ? 'text-c-text-muted' : 'text-white'}`}
+            className={`grid size-7 place-items-center rounded-lg text-center text-[11px] font-semibold transition-colors ${isDot ? '' : bgClass} ${isToday ? 'ring-2 ring-c-accent ring-offset-2 ring-offset-c-surface' : ''} ${!showLevel && !isFuture && !isBeforeCreation ? 'text-c-goal-miss' : 'text-white'}`}
             title={date}
           >
-            <span className={`${innerOpacity} ${showNumber ? '' : 'invisible select-none'}`}>
-              {dayLabel || '88'}
-            </span>
+            {isDot ? (
+              <span
+                className='size-1.5 rounded-full bg-c-goal-miss'
+                aria-hidden='true'
+              />
+            ) : (
+              <span
+                className={`${innerOpacity} ${showNumber ? '' : 'invisible select-none'}`}
+              >
+                {dayLabel || '88'}
+              </span>
+            )}
           </div>
         );
       })}

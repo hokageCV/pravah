@@ -20,27 +20,61 @@ export function GroupLeaderboard({ groupId }: GroupLeaderboardProps) {
     queryFn: () => fetchGroupGrades(groupId, year, month),
   });
 
-  if (isLoading) return <div>Loading Leaderboard...</div>;
-  if (isError) return <div>Error: {(error as Error).message}</div>;
+  if (isLoading)
+    return (
+      <section className='mt-3 rounded-xl border border-c-border bg-c-surface p-4 shadow-sm sm:p-5'>
+        <p className='text-sm text-c-text-muted'>Loading leaderboard...</p>
+      </section>
+    );
+  if (isError)
+    return (
+      <section className='mt-3 rounded-xl border border-c-border bg-c-surface p-4 shadow-sm sm:p-5'>
+        <p className='rounded-lg bg-c-primary/10 px-3 py-2 text-sm text-c-primary'>
+          Error: {(error as Error).message}
+        </p>
+      </section>
+    );
   if (!grades || grades.length === 0)
-    return <div>No grades for this month.</div>;
+    return (
+      <section className='mt-3 rounded-xl border border-c-border bg-c-surface p-4 shadow-sm sm:p-5'>
+        <p className='text-sm text-c-text-muted'>
+          No points recorded this month.
+        </p>
+      </section>
+    );
 
   return (
-    <div className='mt-4 bg-c-surface p-4 rounded-md shadow-md'>
-      <h3 className='text-lg font-bold mb-2'>Monthly Leaderboard</h3>
-      <ol className='list-decimal list-inside'>
+    <section className='mt-3 rounded-xl border border-c-border bg-c-surface p-4 shadow-sm sm:p-5'>
+      <div className='mb-3 flex items-end justify-between gap-4'>
+        <div>
+          <h2 className='text-lg font-semibold tracking-tight text-c-text'>
+            Leaderboard
+          </h2>
+        </div>
+        <span className='text-xs font-medium text-c-text-muted'>
+          {grades.length} {grades.length === 1 ? 'member' : 'members'}
+        </span>
+      </div>
+      <ol className='divide-y divide-c-border/70'>
         {grades.map((gradeEntry, index) => (
           <li
             key={gradeEntry.userId}
-            className='flex justify-between items-center py-1'
+            className='flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0'
           >
-            <span>
-              {index + 1}. {gradeEntry.username}
+            <span className='flex min-w-0 items-center gap-3'>
+              <span className='grid size-6 shrink-0 place-items-center rounded-full bg-c-background text-xs font-bold text-c-text'>
+                {index + 1}
+              </span>
+              <span className='truncate text-sm text-c-text'>
+                {gradeEntry.username}
+              </span>
             </span>
-            <span className='font-semibold'>{gradeEntry.grade} points</span>
+            <span className='shrink-0 text-sm font-semibold text-c-accent'>
+              {gradeEntry.grade} pts
+            </span>
           </li>
         ))}
       </ol>
-    </div>
+    </section>
   );
 }

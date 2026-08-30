@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { capitalize } from '../../utils/text';
 import type { Habit } from '../../types';
+import { capitalize } from '../../utils/text';
 import { useAuthStore } from '../auth/auth.store';
-import { GoalList } from '../goals/goal-list';
 import { useGoalStore } from '../goals/goal.store';
+import { GoalList } from '../goals/goal-list';
 import { CreateLog } from '../logs/create-log';
 import { LogGraph } from '../logs/log-graph';
 import { DeleteSvg } from '../svgs/delete';
@@ -29,7 +29,10 @@ export default function ShowHabit() {
       let cacheKey = ['habits', user?.id];
       let cached = queryClient.getQueryData<Habit[]>(cacheKey);
       if (cached) {
-        queryClient.setQueryData(cacheKey, cached.filter((h) => h.id !== id));
+        queryClient.setQueryData(
+          cacheKey,
+          cached.filter((h) => h.id !== id),
+        );
       }
       useHabitStore.getState().removeHabit(id);
       useGoalStore.getState().setGoals(goals.filter((g) => g.habitId !== id));
@@ -51,72 +54,96 @@ export default function ShowHabit() {
   let showCreateGoal = habitGoals.length < 3;
 
   return (
-    <div className='max-w-5xl mx-auto py-4 px-2 @container/main'>
-      <div className='flex flex-col @3xl/main:flex-row gap-2'>
-        <section className='bg-c-surface rounded-md shadow-md w-full p-4 @3xl/main:flex-1 @container/habit'>
-          <div className='flex flex-col @lg/habit:flex-row  items-start gap-4'>
-            <div className='flex-1 min-w-[200px]'>
-              <h2 className='text-2xl text-c-text font-semibold'>
+    <main className='mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10'>
+      <Link
+        to='/'
+        className='mb-4 inline-flex rounded-md text-sm font-medium text-c-text-muted transition-colors hover:text-c-accent-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-c-accent'
+      >
+        ← All habits
+      </Link>
+
+      <div className='grid items-stretch gap-4 lg:grid-cols-2'>
+        <section className='flex min-h-52 flex-col justify-between rounded-2xl border border-c-border bg-c-surface p-5 shadow-sm sm:p-6'>
+          <div>
+            <p className='mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-c-text-muted'>
+              Habit
+            </p>
+            <div className='max-w-xl'>
+              <h1 className='text-2xl font-semibold tracking-tight text-c-text sm:text-3xl'>
                 {capitalize(habit.name)}
-              </h2>
+              </h1>
               {habit.description && (
-                <p className='mt-2 break-words text-c-text/80'>
+                <p className='mt-2 break-words leading-relaxed text-c-text-muted'>
                   {capitalize(habit.description)}
                 </p>
               )}
             </div>
 
-            <div className='flex flex-row items-start mt-2 shrink-0'>
+            <div className='mt-8 flex flex-wrap items-center gap-2'>
               <button
+                type='button'
                 onClick={handleEditClick}
-                className='p-2 rounded bg-c-accent-subtle hover:bg-c-accent-hover cursor-pointer'
+                className='inline-flex cursor-pointer items-center gap-2 rounded-lg border border-c-border px-3.5 py-2 text-sm font-semibold text-c-text transition-colors hover:bg-c-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent'
               >
-                <EditSvg />
+                <EditSvg aria-hidden='true' focusable='false' />
+                Edit
               </button>
               <button
+                type='button'
                 onClick={handleDeleteClick}
-                className='ml-2 px-4 py-2 rounded bg-c-accent-subtle hover:bg-c-accent-hover cursor-pointer'
+                className='inline-flex cursor-pointer items-center gap-2 rounded-lg border border-c-primary/30 px-3.5 py-2 text-sm font-semibold text-c-primary transition-colors hover:bg-c-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-primary'
               >
-                <DeleteSvg />
+                <DeleteSvg aria-hidden='true' focusable='false' />
+                Delete
               </button>
             </div>
           </div>
         </section>
 
-        <div className='divider'></div>
+        <section className='flex min-h-52 flex-col rounded-2xl border border-c-border bg-c-surface p-5 shadow-sm sm:p-6'>
+          <div className='mb-4 flex items-center justify-between gap-4'>
+            <h2 className='inline-flex items-center gap-2 text-xl font-semibold tracking-tight text-c-text'>
+              <GoalSvg
+                aria-hidden='true'
+                focusable='false'
+                className='text-c-accent'
+              />
+              Goals
+            </h2>
+            <span className='text-xs font-medium text-c-text-muted'>
+              {habitGoals.length}/3
+            </span>
+          </div>
 
-        <section className='bg-c-surface rounded-md shadow-md w-full p-4 @3xl/main:flex-1'>
-          <h3 className='text-xl text-text font-semibold inline-flex'>
-            <GoalSvg />
-            <span>Goals</span>
-          </h3>
-
-          <div className='flex flex-col justify-between'>
+          <div className='flex flex-1 flex-col justify-between gap-4'>
             <GoalList />
             {showCreateGoal && (
               <Link
                 to='/goals/create'
                 search={{ habitId: habit.id }}
-                className='btn border-none bg-c-accent-subtle hover:bg-c-accent-hover self-end'
+                className='inline-flex self-start rounded-lg border border-c-border px-3.5 py-2 text-sm font-semibold text-c-text transition-colors hover:bg-c-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent sm:self-end'
               >
-                Create Goal
+                + Create Goal
               </Link>
             )}
           </div>
         </section>
       </div>
 
-      <div className='divider'></div>
-
-      <section className='bg-c-surface rounded-md shadow-md w-full mt-4 p-4'>
-        <div className='flex justify-between'>
-          <h3 className='text-xl text-text font-semibold'>Progress</h3>
+      <section className='mt-4 rounded-2xl border border-c-border bg-c-surface p-5 shadow-sm sm:p-6'>
+        <div className='mb-6 flex items-center justify-between gap-4'>
+          <div>
+            <p className='mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-c-text-muted'>
+              This year
+            </p>
+            <h2 className='text-xl font-semibold tracking-tight text-c-text'>
+              Progress
+            </h2>
+          </div>
           <CreateLog habit={habit} showDate={true} />
         </div>
-        <div>
-          <LogGraph habit={habit} />
-        </div>
+        <LogGraph habit={habit} />
       </section>
-    </div>
+    </main>
   );
 }

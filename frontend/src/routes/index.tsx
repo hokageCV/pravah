@@ -11,16 +11,19 @@ export const Route = createFileRoute('/')({
 
 function HomeComponent() {
   return (
-    <div className='max-w-4xl mx-auto px-4 py-6'>
-      <div className='mb-6'>
+    <main
+      aria-label='Habits'
+      className='mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10'
+    >
+      <div className='mb-8 flex justify-end'>
         <Link
           to='/habits/create'
-          className='inline-block bg-c-accent text-white font-semibold px-5 py-2 rounded-md shadow hover:bg-c-accent-hover transition-colors'
+          className='inline-flex items-center rounded-xl bg-c-accent px-4 py-2.5 font-semibold text-[#2f2418] shadow-sm transition-all hover:-translate-y-0.5 hover:bg-c-accent-hover hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent motion-reduce:transform-none'
         >
           + Create Habit
         </Link>
       </div>
       <HabitList />
-    </div>
+    </main>
   );
 }

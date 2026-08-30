@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useNotificationStore, registerPeriodicSync, unregisterPeriodicSync, updateServiceWorkerPrefs, checkPeriodicSyncStatus, initializeNotifications } from './notification-prefs.store';
+import {
+  checkPeriodicSyncStatus,
+  initializeNotifications,
+  registerPeriodicSync,
+  unregisterPeriodicSync,
+  updateServiceWorkerPrefs,
+  useNotificationStore,
+} from './notification-prefs.store';
 
 function formatTime(hour: number, minute: number): string {
   const h = hour % 12 || 12;
@@ -28,7 +35,15 @@ interface SyncStatus {
 }
 
 export function NotificationToggle() {
-  let { prefs, isSupported, permission, checkSupport, requestPermission, setEnabled, setTime } = useNotificationStore();
+  let {
+    prefs,
+    isSupported,
+    permission,
+    checkSupport,
+    requestPermission,
+    setEnabled,
+    setTime,
+  } = useNotificationStore();
   let [isLoading, setIsLoading] = useState(false);
   let [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   let [showDebug, setShowDebug] = useState(false);
@@ -59,8 +74,11 @@ export function NotificationToggle() {
 
         if (success) {
           const result = await registerPeriodicSync();
-          console.log('[Notification] Periodic sync registration result:', result);
-          
+          console.log(
+            '[Notification] Periodic sync registration result:',
+            result,
+          );
+
           const status = await checkPeriodicSyncStatus();
           setSyncStatus(status);
 
@@ -99,21 +117,34 @@ export function NotificationToggle() {
 
   if (!isSupported) {
     return (
-      <div className='space-y-4 p-4 border rounded-lg'>
-        <h3 className='font-bold text-lg'>Notification Settings</h3>
-        <p className='text-red-500'>Your browser doesn't support notifications</p>
-      </div>
+      <section className='rounded-xl border border-c-border bg-c-surface p-4 shadow-sm sm:p-5'>
+        <h2 className='text-lg font-semibold tracking-tight text-c-text'>
+          Notifications
+        </h2>
+        <p className='mt-3 text-sm text-c-primary'>
+          Your browser doesn't support notifications.
+        </p>
+      </section>
     );
   }
 
-  const syncActive = syncStatus?.registered && syncStatus?.permission === 'granted';
+  const syncActive =
+    syncStatus?.registered && syncStatus?.permission === 'granted';
 
   return (
-    <div className='space-y-4 p-4 border rounded-lg'>
-      <h3 className='font-bold text-lg'>Notification Settings</h3>
+    <section className='space-y-4 rounded-xl border border-c-border bg-c-surface p-4 shadow-sm sm:p-5'>
+      <div>
+        <h2 className='text-lg font-semibold tracking-tight text-c-text'>
+          Notifications
+        </h2>
+        <p className='mt-1 text-sm text-c-text-muted'>
+          Get a daily reminder to log your habits.
+        </p>
+      </div>
 
-      <div className='flex items-center gap-4'>
-        <label className='relative inline-flex items-center cursor-pointer'>
+      <div className='flex items-center justify-between gap-4 rounded-lg bg-c-background/60 px-3 py-2.5'>
+        <span className='text-sm font-medium text-c-text'>Daily reminders</span>
+        <label className='relative inline-flex cursor-pointer items-center'>
           <input
             type='checkbox'
             className='sr-only peer'
@@ -121,57 +152,73 @@ export function NotificationToggle() {
             onChange={handleToggle}
             disabled={isLoading || permission === 'denied'}
           />
-          <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-500"></div>
-          <span className='ml-3 text-lg font-medium'>
+          <span className='h-6 w-11 rounded-full bg-c-surface-muted transition-colors peer-checked:bg-c-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-c-accent after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-c-surface after:shadow-sm after:transition-transform peer-checked:after:translate-x-5'></span>
+          <span className='sr-only'>
             {prefs.enabled ? 'Enabled' : 'Disabled'}
           </span>
         </label>
       </div>
 
       {permission === 'denied' && (
-        <p className='text-sm text-red-500'>
-          You've blocked notifications at browser level. Please reset in browser settings.
+        <p className='rounded-lg bg-c-primary/10 px-3 py-2 text-sm text-c-primary'>
+          You've blocked notifications at browser level. Please reset them in
+          browser settings.
         </p>
       )}
 
       {prefs.enabled && (
         <div className='space-y-3'>
-          <div className='flex items-center gap-3'>
-            <label htmlFor='reminder-time' className='text-sm font-medium'>Daily reminder time:</label>
+          <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg bg-c-background/60 px-3 py-2.5'>
+            <div>
+              <label
+                htmlFor='reminder-time'
+                className='text-sm font-medium text-c-text'
+              >
+                Daily reminder time
+              </label>
+              <p className='mt-0.5 text-xs text-c-text-muted'>
+                Current: {formatTime(prefs.hour, prefs.minute)}
+              </p>
+            </div>
             <input
               id='reminder-time'
               type='time'
               value={`${prefs.hour.toString().padStart(2, '0')}:${prefs.minute.toString().padStart(2, '0')}`}
               onChange={handleTimeChange}
-              className='px-3 py-1.5 border rounded-md'
+              className='rounded-md border border-c-border bg-c-surface px-2 py-1 text-sm text-c-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent'
             />
           </div>
 
-          <p className='text-xs text-gray-500'>
-            Current: {formatTime(prefs.hour, prefs.minute)}
-          </p>
-
           {syncActive && (
-            <p className='text-xs text-green-600'>
-              Background sync active - you'll receive notifications even when the app is closed.
+            <p className='text-xs text-c-text-muted'>
+              Background sync is active. You’ll receive reminders even when the
+              app is closed.
             </p>
           )}
 
           {!syncActive && prefs.enabled && permission === 'granted' && (
             <div className='space-y-1'>
-              <p className='text-xs text-amber-600'>
+              <p className='text-xs text-c-primary'>
                 Background sync not active. This may be because:
               </p>
-              <ul className='text-xs text-amber-600 list-disc list-inside'>
-                {!syncStatus?.apiAvailable && <li>Browser doesn't support Periodic Background Sync</li>}
-                {syncStatus?.permission === 'denied' && <li>Background sync permission was denied</li>}
-                {syncStatus?.permission === 'prompt' && <li>Background sync permission needs to be granted</li>}
-                {!syncStatus?.registered && syncStatus?.apiAvailable && <li>Sync not registered - tap refresh below</li>}
+              <ul className='list-inside list-disc text-xs text-c-primary'>
+                {!syncStatus?.apiAvailable && (
+                  <li>Browser doesn't support Periodic Background Sync</li>
+                )}
+                {syncStatus?.permission === 'denied' && (
+                  <li>Background sync permission was denied</li>
+                )}
+                {syncStatus?.permission === 'prompt' && (
+                  <li>Background sync permission needs to be granted</li>
+                )}
+                {!syncStatus?.registered && syncStatus?.apiAvailable && (
+                  <li>Sync not registered - tap refresh below</li>
+                )}
               </ul>
               <button
                 type='button'
                 onClick={handleRefreshSync}
-                className='mt-2 px-3 py-1 bg-amber-100 text-amber-800 rounded text-xs hover:bg-amber-200'
+                className='mt-2 rounded-md border border-c-border px-2.5 py-1.5 text-xs font-medium text-c-text transition-colors hover:bg-c-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent'
               >
                 Refresh Background Sync
               </button>
@@ -181,8 +228,13 @@ export function NotificationToggle() {
           {prefs.enabled && permission === 'granted' && (
             <button
               type='button'
-              onClick={() => showNotificationNow('Time to track your habits!', "Don't forget to log your daily habits.")}
-              className='mt-2 px-3 py-1.5 bg-blue-100 text-blue-800 rounded text-sm hover:bg-blue-200 transition'
+              onClick={() =>
+                showNotificationNow(
+                  'Time to track your habits!',
+                  "Don't forget to log your daily habits.",
+                )
+              }
+              className='mt-2 rounded-md border border-c-border px-2.5 py-1.5 text-sm font-medium text-c-text transition-colors hover:bg-c-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent'
             >
               Test Reminder Now
             </button>
@@ -191,13 +243,13 @@ export function NotificationToggle() {
           <button
             type='button'
             onClick={() => setShowDebug(!showDebug)}
-            className='text-xs text-gray-400 hover:text-gray-600'
+            className='text-xs text-c-text-muted transition-colors hover:text-c-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent'
           >
             {showDebug ? 'Hide' : 'Show'} debug info
           </button>
 
           {showDebug && syncStatus && (
-            <pre className='text-xs bg-gray-100 p-2 rounded overflow-auto'>
+            <pre className='overflow-auto rounded-md bg-c-background/60 p-2 text-xs text-c-text'>
               {JSON.stringify(syncStatus, null, 2)}
             </pre>
           )}
@@ -205,8 +257,10 @@ export function NotificationToggle() {
       )}
 
       {isLoading && (
-        <p className='text-sm text-gray-500'>Updating notification settings...</p>
+        <p className='text-sm text-c-text-muted'>
+          Updating notification settings...
+        </p>
       )}
-    </div>
+    </section>
   );
 }

@@ -28,8 +28,10 @@ export function AddHabits({ group }: AddHabitsProp) {
   return (
     <div>
       <button
+        type='button'
         onClick={() => setShowModal(true)}
-        className='px-4 py-2 rounded-md cursor-pointer text-c-text'
+        className='grid size-8 cursor-pointer place-items-center rounded-md text-c-text-muted transition-colors hover:bg-c-surface-muted hover:text-c-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-c-accent'
+        aria-label={`Add a habit to ${group.name}`}
       >
         <AddSvg className='w-4 h-4' />
       </button>

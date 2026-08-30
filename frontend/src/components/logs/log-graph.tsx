@@ -32,10 +32,22 @@ export function LogGraph({ habit }: LogGraphProps) {
     setStreakInfo(logResponse.streakInfo);
   }, [logResponse]);
 
-  if (isLoading) return <p>Loading logs...</p>;
-  if (isError) return <p>Error loading logs: {error?.message}</p>;
+  if (isLoading)
+    return (
+      <p className='py-8 text-sm text-c-text-muted'>Loading progress...</p>
+    );
+  if (isError)
+    return (
+      <p className='rounded-lg bg-c-primary/10 px-3 py-2 text-sm text-c-primary'>
+        Error loading progress: {error?.message}
+      </p>
+    );
   if (!logs || logs.length === 0)
-    return <p className='text-c-text-muted'>No logs found.</p>;
+    return (
+      <p className='py-8 text-center text-sm text-c-text-muted'>
+        No progress recorded yet.
+      </p>
+    );
 
   let logGoalLevels = mapLogToLevels(logs);
   let results = getCalendarData(new Date().getUTCFullYear());
@@ -44,16 +56,16 @@ export function LogGraph({ habit }: LogGraphProps) {
     <>
       <StreakDisplay streakInfo={streakInfo} />
 
-      <div className='grid-flex'>
-        {results.map((month, idx) => (
-          <div
-            key={idx}
-            className='h-64  grid grid-rows-[auto_1fr] items-start justify-center'
-          >
-            <h2 className='text-xl font-semibold mb-2 '>{month.name}</h2>
-            <div className='grid grid-cols-7 gap-1 text-sm content-start'>
+      <div className='grid grid-cols-1 gap-x-5 gap-y-8 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4'>
+        {results.map((month) => (
+          <section key={month.name} aria-label={`${month.name} activity`}>
+            <h3 className='mb-3 text-sm font-semibold text-c-text'>
+              {month.name}
+            </h3>
+            <div className='grid grid-cols-7 gap-1'>
               {month.days.map((dayObj, i) => (
                 <DayCell
+                  key={dayObj?.date ?? `${month.name}-${i}`}
                   dayObj={dayObj}
                   logGoalLevels={logGoalLevels}
                   index={i}
@@ -62,7 +74,7 @@ export function LogGraph({ habit }: LogGraphProps) {
                 />
               ))}
             </div>
-          </div>
+          </section>
         ))}
       </div>
     </>
@@ -75,18 +87,22 @@ function StreakDisplay({
   streakInfo: { currentStreak: number; longestStreak: number };
 }) {
   return (
-    <div className='flex gap-6 justify-center mb-6 p-4 bg-muted/50 rounded-lg'>
-      <div className='text-center'>
-        <p className='text-2xl font-bold text-accent'>
+    <div className='mb-8 grid grid-cols-2 gap-3 sm:flex'>
+      <div className='rounded-xl bg-c-background/60 px-4 py-3 sm:min-w-36'>
+        <p className='text-2xl font-bold tracking-tight text-c-accent'>
           {streakInfo.currentStreak}
         </p>
-        <p className='text-sm text-muted-foreground'>Current Streak</p>
+        <p className='mt-0.5 text-xs font-medium text-c-text-muted'>
+          Current streak
+        </p>
       </div>
-      <div className='text-center'>
-        <p className='text-2xl font-bold text-muted-foreground'>
+      <div className='rounded-xl bg-c-background/60 px-4 py-3 sm:min-w-36'>
+        <p className='text-2xl font-bold tracking-tight text-c-text'>
           {streakInfo.longestStreak}
         </p>
-        <p className='text-sm text-muted-foreground'>Longest Streak</p>
+        <p className='mt-0.5 text-xs font-medium text-c-text-muted'>
+          Longest streak
+        </p>
       </div>
     </div>
   );

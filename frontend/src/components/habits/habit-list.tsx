@@ -40,50 +40,58 @@ export function HabitList() {
     staleTime: 5 * 60 * 1000,
   });
 
-  if (isError) return <div>Error: {(error as Error).message}</div>;
-  if (!data?.length) return <div>No habits found</div>;
+  if (isError)
+    return (
+      <div className='rounded-2xl border border-c-primary/30 bg-c-surface px-6 py-10 text-center text-c-primary shadow-sm'>
+        Error: {(error as Error).message}
+      </div>
+    );
+  if (!data?.length)
+    return (
+      <div className='rounded-2xl border border-dashed border-c-border bg-c-surface px-6 py-16 text-center text-c-text-muted shadow-sm'>
+        No habits found
+      </div>
+    );
 
   return (
-    <>
-      <ul className='space-y-4'>
-        {data.map((habit) => {
-          let hasGoal = goals.some((goal) => goal.habitId === habit.id);
+    <ul className='grid items-stretch gap-4 sm:grid-cols-2'>
+      {data.map((habit) => {
+        let hasGoal = goals.some((goal) => goal.habitId === habit.id);
 
-          return (
-            <li
-              key={habit.id}
-              className='border border-c-border rounded-lg p-4 max-w-xl bg-surface shadow-sm hover:shadow transition flex flex-col sm:flex-row gap-3 sm:gap-0 sm:justify-between'
+        return (
+          <li
+            key={habit.id}
+            className='group relative flex min-h-44 flex-col overflow-hidden rounded-2xl border border-c-border bg-c-surface p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-c-accent/40 hover:shadow-md focus-within:border-c-accent/50 focus-within:shadow-md motion-reduce:transform-none'
+          >
+            <Link
+              to='/habits/$habitId'
+              params={{ habitId: habit.id.toString() }}
+              className='min-w-0 focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-c-accent'
             >
-              <Link
-                to='/habits/$habitId'
-                params={{ habitId: habit.id.toString() }}
-                className='min-w-0 flex-1'
-              >
-                <h2 className='text-xl font-semibold text-c-text truncate'>
-                  {capitalize(habit.name)}
-                </h2>
-                {habit.description && (
-                  <p className='text-sm text-c-text-muted truncate'>
-                    {capitalize(habit.description)}
-                  </p>
-                )}
-                <div className='mt-2'>
-                  <WeeklyMiniGrid
-                    logs={weeklyLogs ?? []}
-                    habitId={habit.id}
-                    habitCreatedAt={habit.createdAt}
-                  />
-                </div>
-              </Link>
-              {hasGoal && (
-                <div className='flex sm:justify-end font-semibold shrink-0'>
-                  <CreateLog habit={habit} />
-                </div>
+              <h2 className='truncate text-lg font-semibold tracking-tight text-c-text transition-colors group-hover:text-c-accent-hover'>
+                {capitalize(habit.name)}
+              </h2>
+              {habit.description && (
+                <p className='mt-0.5 truncate text-sm text-c-text-muted'>
+                  {capitalize(habit.description)}
+                </p>
               )}
-            </li>
-          );
-        })}
-      </ul>
-    </>
+              <div className='mt-4'>
+                <WeeklyMiniGrid
+                  logs={weeklyLogs ?? []}
+                  habitId={habit.id}
+                  habitCreatedAt={habit.createdAt}
+                />
+              </div>
+            </Link>
+            {hasGoal && (
+              <div className='mt-auto flex shrink-0 justify-end pt-4 font-semibold'>
+                <CreateLog habit={habit} />
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

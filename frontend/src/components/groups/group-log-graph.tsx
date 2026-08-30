@@ -34,9 +34,17 @@ export function GroupLogGraph({ groupId, usersData }: GroupLogGraphProps) {
     );
   };
 
-  if (isLoading) return undefined;
-  if (isError) return <div>Error: {(error as Error).message}</div>;
-  if (!logs) return undefined;
+  if (isLoading)
+    return (
+      <p className='py-8 text-sm text-c-text-muted'>Loading activity...</p>
+    );
+  if (isError)
+    return (
+      <p className='rounded-lg bg-c-primary/10 px-3 py-2 text-sm text-c-primary'>
+        Error: {(error as Error).message}
+      </p>
+    );
+  if (!logs) return null;
 
   let logGoalLevels = mapLogToLevels(logs);
 
@@ -47,48 +55,58 @@ export function GroupLogGraph({ groupId, usersData }: GroupLogGraphProps) {
   let monthData = getMonthData({ year, monthName, index: monthIndex });
 
   return (
-    <div className='grid-flex my-4'>
-      {filteredUsersData.map((userData, idx) => (
-        <div
-          key={`${userData.habitId}-${idx}`}
-          className='min-h-[310px] p-2 grid grid-rows-[auto,1fr] bg-c-surface rounded-md shadow-md gap-2 min-w-0'
-        >
-          <HeaderSection userData={userData} />
+    <section className='mt-3 rounded-xl border border-c-border bg-c-surface p-4 shadow-sm sm:p-5'>
+      <div className='mb-4'>
+        <p className='mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-c-text-muted'>
+          {monthName} activity
+        </p>
+        <h2 className='text-lg font-semibold tracking-tight text-c-text'>
+          Shared progress
+        </h2>
+      </div>
+      <div className='grid-flex'>
+        {filteredUsersData.map((userData, idx) => (
+          <div
+            key={`${userData.habitId}-${idx}`}
+            className='grid min-h-[290px] min-w-0 grid-rows-[auto,1fr] gap-3 rounded-lg border border-c-border bg-c-background/40 p-3'
+          >
+            <HeaderSection userData={userData} />
 
-          <DeleteHabitButton
-            userId={userId}
-            userData={userData}
-            groupId={groupId}
-            onDelete={() => handleHabitDelete(userData.habitId)}
-          />
+            <DeleteHabitButton
+              userId={userId}
+              userData={userData}
+              groupId={groupId}
+              onDelete={() => handleHabitDelete(userData.habitId)}
+            />
 
-          <div className='col-span-2 row-start-2'>
-            <div className='grid grid-cols-7 gap-1 text-sm max-w-cell-w max-h-cell-h m-auto'>
-              {monthData.days.map((dayObj, i) => (
-                <DayCell
-                  key={i}
-                  dayObj={dayObj}
-                  logGoalLevels={logGoalLevels}
-                  index={i}
-                  habitId={userData.habitId}
-                  habitCreatedAt={userData.habitCreatedAt}
-                />
-              ))}
+            <div className='col-span-2 row-start-2'>
+              <div className='grid grid-cols-7 gap-1 text-sm max-w-cell-w max-h-cell-h m-auto'>
+                {monthData.days.map((dayObj, i) => (
+                  <DayCell
+                    key={i}
+                    dayObj={dayObj}
+                    logGoalLevels={logGoalLevels}
+                    index={i}
+                    habitId={userData.habitId}
+                    habitCreatedAt={userData.habitCreatedAt}
+                  />
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
 function HeaderSection({ userData }: { userData: MemberHabit }) {
   return (
     <div className='col-start-1 row-start-1 overflow-hidden'>
-      <h2 className='text-xl font-semibold truncate'>
+      <h3 className='truncate text-base font-semibold tracking-tight text-c-text'>
         {capitalize(userData.userName)}
-      </h2>
-      <p className='text-c-text-muted truncate'>
+      </h3>
+      <p className='truncate text-sm text-c-text-muted'>
         {capitalize(userData.habitName)}
       </p>
 
@@ -128,20 +146,18 @@ function HabitStreak({ habitId }: { habitId: number }) {
   });
 
   if (isLoading) {
-    return (
-      <p className='text-xs text-muted-foreground italic'>Loading streak…</p>
-    );
+    return <p className='text-xs italic text-c-text-muted'>Loading streak…</p>;
   }
 
   return (
-    <p className='mt-2 text-sm'>
-      <span className='text-xs font-medium tracking-wide text-muted-foreground'>
+    <p className='mt-2 text-sm text-c-text'>
+      <span className='text-xs font-medium tracking-wide text-c-text-muted'>
         Streak:
       </span>{' '}
       <span>{streakData?.currentStreak || 0}d</span>{' '}
-      <span className='text-muted-foreground text-xs'>(current)</span> |{' '}
+      <span className='text-xs text-c-text-muted'>(current)</span> |{' '}
       <span>{streakData?.longestStreak || 0}d</span>{' '}
-      <span className='text-muted-foreground text-xs'>(best)</span>
+      <span className='text-xs text-c-text-muted'>(best)</span>
     </p>
   );
 }

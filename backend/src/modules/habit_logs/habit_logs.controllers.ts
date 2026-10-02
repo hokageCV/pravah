@@ -89,6 +89,22 @@ export async function index(c: Context) {
       HttpStatusCodes.BAD_REQUEST,
     );
 
+  let yearParam = url.searchParams.get('year');
+  let year: number | undefined;
+  if (yearParam !== null && yearParam !== '') {
+    year = Number(yearParam);
+    if (
+      !Number.isInteger(year) ||
+      Number.isNaN(year) ||
+      year < 1970 ||
+      year > 2100
+    )
+      return c.json(
+        { error: 'Invalid year. Expected YYYY between 1970 and 2100' },
+        HttpStatusCodes.BAD_REQUEST,
+      );
+  }
+
   try {
     let [habit] = await db
       .select()
@@ -103,17 +119,43 @@ export async function index(c: Context) {
         HttpStatusCodes.FORBIDDEN,
       );
 
-    let allHabitLogs = await db
-      .select()
-      .from(habitLogs)
-      .where(eq(habitLogs.habitId, habitId))
-      .all();
-    let streakInfo = calculateStreaks(allHabitLogs);
+    if (year === undefined) {
+      let allHabitLogs = await db
+        .select()
+        .from(habitLogs)
+        .where(eq(habitLogs.habitId, habitId))
+        .all();
+      let streakInfo = calculateStreaks(allHabitLogs);
 
-    return c.json(
-      { data: { logs: allHabitLogs, streakInfo } },
-      HttpStatusCodes.OK,
-    );
+      return c.json(
+        { data: { logs: allHabitLogs, streakInfo } },
+        HttpStatusCodes.OK,
+      );
+    }
+
+    let startStr = `${year}-01-01`;
+    let endStr = `${year}-12-31`;
+    let [yearLogs, allDates] = await Promise.all([
+      db
+        .select()
+        .from(habitLogs)
+        .where(
+          and(
+            eq(habitLogs.habitId, habitId),
+            gte(habitLogs.date, startStr),
+            lte(habitLogs.date, endStr),
+          ),
+        )
+        .all(),
+      db
+        .select({ date: habitLogs.date })
+        .from(habitLogs)
+        .where(eq(habitLogs.habitId, habitId))
+        .all(),
+    ]);
+    let streakInfo = calculateStreaks(allDates);
+
+    return c.json({ data: { logs: yearLogs, streakInfo } }, HttpStatusCodes.OK);
   } catch (error) {
     return c.json(
       {

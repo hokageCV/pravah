@@ -140,7 +140,16 @@ export default function ShowHabit() {
               Progress
             </h2>
           </div>
-          <CreateLog habit={habit} showDate={true} />
+          <div className='flex items-center gap-2'>
+            <Link
+              to='/habits/$habitId/history'
+              params={{ habitId: String(habit.id) }}
+              className='inline-flex rounded-lg border border-c-border px-3.5 py-2 text-sm font-semibold text-c-text transition-colors hover:bg-c-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent'
+            >
+              View all years
+            </Link>
+            <CreateLog habit={habit} showDate={true} />
+          </div>
         </div>
         <LogGraph habit={habit} />
       </section>

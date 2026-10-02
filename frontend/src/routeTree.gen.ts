@@ -25,6 +25,7 @@ import { Route as AuthLoginImport } from './routes/auth/login'
 import { Route as AuthForgotPasswordImport } from './routes/auth/forgot-password'
 import { Route as HabitsHabitIdIndexImport } from './routes/habits/$habitId/index'
 import { Route as GroupsGroupIdIndexImport } from './routes/groups/$groupId/index'
+import { Route as HabitsHabitIdHistoryImport } from './routes/habits/$habitId/history'
 import { Route as HabitsHabitIdEditImport } from './routes/habits/$habitId/edit'
 import { Route as GoalsGoalIdEditImport } from './routes/goals/$goalId/edit'
 
@@ -111,6 +112,12 @@ const HabitsHabitIdIndexRoute = HabitsHabitIdIndexImport.update({
 const GroupsGroupIdIndexRoute = GroupsGroupIdIndexImport.update({
   id: '/groups/$groupId/',
   path: '/groups/$groupId/',
+  getParentRoute: () => rootRoute,
+} as any)
+
+const HabitsHabitIdHistoryRoute = HabitsHabitIdHistoryImport.update({
+  id: '/habits/$habitId/history',
+  path: '/habits/$habitId/history',
   getParentRoute: () => rootRoute,
 } as any)
 
@@ -228,6 +235,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HabitsHabitIdEditImport
       parentRoute: typeof rootRoute
     }
+    '/habits/$habitId/history': {
+      id: '/habits/$habitId/history'
+      path: '/habits/$habitId/history'
+      fullPath: '/habits/$habitId/history'
+      preLoaderRoute: typeof HabitsHabitIdHistoryImport
+      parentRoute: typeof rootRoute
+    }
     '/groups/$groupId/': {
       id: '/groups/$groupId/'
       path: '/groups/$groupId'
@@ -262,6 +276,7 @@ export interface FileRoutesByFullPath {
   '/groups': typeof GroupsIndexRoute
   '/goals/$goalId/edit': typeof GoalsGoalIdEditRoute
   '/habits/$habitId/edit': typeof HabitsHabitIdEditRoute
+  '/habits/$habitId/history': typeof HabitsHabitIdHistoryRoute
   '/groups/$groupId': typeof GroupsGroupIdIndexRoute
   '/habits/$habitId': typeof HabitsHabitIdIndexRoute
 }
@@ -281,6 +296,7 @@ export interface FileRoutesByTo {
   '/groups': typeof GroupsIndexRoute
   '/goals/$goalId/edit': typeof GoalsGoalIdEditRoute
   '/habits/$habitId/edit': typeof HabitsHabitIdEditRoute
+  '/habits/$habitId/history': typeof HabitsHabitIdHistoryRoute
   '/groups/$groupId': typeof GroupsGroupIdIndexRoute
   '/habits/$habitId': typeof HabitsHabitIdIndexRoute
 }
@@ -301,6 +317,7 @@ export interface FileRoutesById {
   '/groups/': typeof GroupsIndexRoute
   '/goals/$goalId/edit': typeof GoalsGoalIdEditRoute
   '/habits/$habitId/edit': typeof HabitsHabitIdEditRoute
+  '/habits/$habitId/history': typeof HabitsHabitIdHistoryRoute
   '/groups/$groupId/': typeof GroupsGroupIdIndexRoute
   '/habits/$habitId/': typeof HabitsHabitIdIndexRoute
 }
@@ -322,6 +339,7 @@ export interface FileRouteTypes {
     | '/groups'
     | '/goals/$goalId/edit'
     | '/habits/$habitId/edit'
+    | '/habits/$habitId/history'
     | '/groups/$groupId'
     | '/habits/$habitId'
   fileRoutesByTo: FileRoutesByTo
@@ -340,6 +358,7 @@ export interface FileRouteTypes {
     | '/groups'
     | '/goals/$goalId/edit'
     | '/habits/$habitId/edit'
+    | '/habits/$habitId/history'
     | '/groups/$groupId'
     | '/habits/$habitId'
   id:
@@ -358,6 +377,7 @@ export interface FileRouteTypes {
     | '/groups/'
     | '/goals/$goalId/edit'
     | '/habits/$habitId/edit'
+    | '/habits/$habitId/history'
     | '/groups/$groupId/'
     | '/habits/$habitId/'
   fileRoutesById: FileRoutesById
@@ -378,6 +398,7 @@ export interface RootRouteChildren {
   GroupsIndexRoute: typeof GroupsIndexRoute
   GoalsGoalIdEditRoute: typeof GoalsGoalIdEditRoute
   HabitsHabitIdEditRoute: typeof HabitsHabitIdEditRoute
+  HabitsHabitIdHistoryRoute: typeof HabitsHabitIdHistoryRoute
   GroupsGroupIdIndexRoute: typeof GroupsGroupIdIndexRoute
   HabitsHabitIdIndexRoute: typeof HabitsHabitIdIndexRoute
 }
@@ -397,6 +418,7 @@ const rootRouteChildren: RootRouteChildren = {
   GroupsIndexRoute: GroupsIndexRoute,
   GoalsGoalIdEditRoute: GoalsGoalIdEditRoute,
   HabitsHabitIdEditRoute: HabitsHabitIdEditRoute,
+  HabitsHabitIdHistoryRoute: HabitsHabitIdHistoryRoute,
   GroupsGroupIdIndexRoute: GroupsGroupIdIndexRoute,
   HabitsHabitIdIndexRoute: HabitsHabitIdIndexRoute,
 }
@@ -425,6 +447,7 @@ export const routeTree = rootRoute
         "/groups/",
         "/goals/$goalId/edit",
         "/habits/$habitId/edit",
+        "/habits/$habitId/history",
         "/groups/$groupId/",
         "/habits/$habitId/"
       ]
@@ -470,6 +493,9 @@ export const routeTree = rootRoute
     },
     "/habits/$habitId/edit": {
       "filePath": "habits/$habitId/edit.tsx"
+    },
+    "/habits/$habitId/history": {
+      "filePath": "habits/$habitId/history.tsx"
     },
     "/groups/$groupId/": {
       "filePath": "groups/$groupId/index.tsx"

@@ -26,9 +26,16 @@ export function LogModal({ habit, onClose, showDate = false }: LogModalProps) {
 
   let { mutate, status, error } = useMutation({
     mutationFn: createLog,
-    onSuccess: () => {
+    onSuccess: (newLog) => {
       playHabitLogged();
-      queryClient.invalidateQueries({ queryKey: ['logs', { habitId }] });
+      let logYear = Number(newLog?.date?.slice(0, 4));
+      if (Number.isInteger(logYear)) {
+        queryClient.invalidateQueries({
+          queryKey: ['logs', habitId, logYear],
+        });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['logs', habitId] });
+      }
       setTimeout(onClose, 1000);
     },
     onError: () => playError(),

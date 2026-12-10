@@ -87,6 +87,7 @@ export function LogModal({ habit, onClose, showDate = false }: LogModalProps) {
                 >
                   <input
                     type='radio'
+                    aria-label={`Goal ${goal.level}`}
                     name='goalLevel'
                     value={goal.level}
                     checked={goalLevel === goal.level}

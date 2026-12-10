@@ -78,6 +78,7 @@ export function AddMembersModal({ group, close }: AddMembersProps) {
           <div className='relative' ref={dropdownRef}>
             <input
               type='text'
+              aria-label='Search by username'
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);

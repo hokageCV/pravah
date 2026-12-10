@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test:e2e": "node e2e/run.mjs",
     "dev": "vite --port=3001",
     "build": "vite build",
     "serve": "vite preview",
@@ -14,6 +15,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.0.6",
+    "@playwright/test": "^1.65.2",
     "@tanstack/router-plugin": "^1.114.30",
     "@types/luxon": "^3.6.2",
     "@types/node": "^22.13.14",

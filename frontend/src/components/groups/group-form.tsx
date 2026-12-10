@@ -27,10 +27,14 @@ export function GroupForm({ initialValue, onSubmit }: GroupFormProps) {
         </h2>
         <form onSubmit={handleSubmit} className='flex flex-col gap-4 mt-2'>
           <fieldset className='fieldset'>
-            <legend className='fieldset-legend text-sm text-c-text'>
+            <label
+              htmlFor='group-name'
+              className='fieldset-legend text-sm text-c-text'
+            >
               Name
-            </legend>
+            </label>
             <input
+              id='group-name'
               type='text'
               name='name'
               value={formData.name ?? ''}
@@ -43,7 +47,7 @@ export function GroupForm({ initialValue, onSubmit }: GroupFormProps) {
             type='submit'
             className='btn bg-c-accent hover:bg-c-accent-hover self-end border border-transparent focus:border-c-text focus:border-2 '
           >
-            Save Habit
+            Save Group
           </button>
         </form>
       </div>

@@ -83,6 +83,7 @@ export function AddHabitsModal({ group, close }: AddHabitsProps) {
           <div className='relative' ref={dropdownRef}>
             <input
               type='text'
+              aria-label='Search by habit name'
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);

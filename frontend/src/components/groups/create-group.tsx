@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import type { Group } from '../../types';
 import { useAuthStore } from '../auth/auth.store';
-import { GroupForm } from './group-form';
 import { useGroupStore } from './group.store';
+import { GroupForm } from './group-form';
 import { createGroup } from './groups.api';
 
 let initialGroupValue: Partial<Group> = { name: '' };
@@ -18,13 +18,14 @@ export function CreateGroup() {
   let { mutate, status, error } = useMutation({
     mutationFn: createGroup,
     onMutate: async (newGroup) => {
+      if (userId == null) throw new Error('Sign in to create a group');
       await queryClient.cancelQueries({ queryKey: ['groups'] });
 
       let optimisticGroup: Group = {
         ...newGroup,
         id: Date.now(), // Temporary negative ID
         name: '',
-        ownerId: userId!,
+        ownerId: userId,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -35,12 +36,16 @@ export function CreateGroup() {
     },
     onSuccess: (actualGroup, _, context) => {
       // Replace optimistic group with actual data
-      removeGroup(context?.optimisticGroup.id!);
+      if (context) removeGroup(context.optimisticGroup.id);
       addGroup(actualGroup);
+      queryClient.setQueryData<Group[]>(['groups', userId], (groups = []) => [
+        ...groups.filter((group) => group.id !== actualGroup.id),
+        actualGroup,
+      ]);
     },
     onError: (_, __, context) => {
       // Rollback on error
-      removeGroup(context?.optimisticGroup.id!);
+      if (context) removeGroup(context.optimisticGroup.id);
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['groups'] });

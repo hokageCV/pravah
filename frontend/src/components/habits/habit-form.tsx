@@ -29,10 +29,14 @@ export function HabitForm({ initialValue, onSubmit }: HabitFormProps) {
         </h2>
         <form onSubmit={handleSubmit} className='flex flex-col gap-4 mt-2'>
           <fieldset className='fieldset'>
-            <legend className='fieldset-legend text-sm text-c-text'>
+            <label
+              htmlFor='habit-name'
+              className='fieldset-legend text-sm text-c-text'
+            >
               Name
-            </legend>
+            </label>
             <input
+              id='habit-name'
               type='text'
               name='name'
               value={formData.name ?? ''}
@@ -42,10 +46,14 @@ export function HabitForm({ initialValue, onSubmit }: HabitFormProps) {
             />
           </fieldset>
           <fieldset className='fieldset'>
-            <legend className='fieldset-legend text-sm text-c-text'>
+            <label
+              htmlFor='habit-description'
+              className='fieldset-legend text-sm text-c-text'
+            >
               Why you want to have this habit ?
-            </legend>
+            </label>
             <textarea
+              id='habit-description'
               name='description'
               value={formData.description ?? ''}
               onChange={handleChange}

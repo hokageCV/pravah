@@ -15,16 +15,8 @@ export function GroupList() {
   let queryClient = useQueryClient();
   let { play: playDelete } = useSound('notification/popup');
 
-  let {
-    groups: storedGroups,
-    setGroups,
-    lastUpdated,
-    setLastUpdated,
-  } = useGroupStore();
+  let { groups: storedGroups, setGroups, setLastUpdated } = useGroupStore();
   let userId = useAuthStore((state) => state.user?.id);
-
-  let isStale =
-    Date.now() - new Date(lastUpdated).getTime() > 6 * 60 * 60 * 1000; // Check if data is stale (>6 hours old)
 
   let {
     data: fetchedGroups,
@@ -34,7 +26,7 @@ export function GroupList() {
   } = useQuery({
     queryKey: ['groups', userId],
     queryFn: fetchJoinedGroups,
-    enabled: isStale,
+    enabled: !!userId,
     staleTime: 6 * 60 * 60 * 1000,
   });
 

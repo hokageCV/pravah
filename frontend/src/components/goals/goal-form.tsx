@@ -45,10 +45,14 @@ export function GoalForm({ initialValue, onSubmit, habitId }: GoalFormProps) {
         </h2>
         <form onSubmit={handleSubmit} className='flex flex-col gap-4 mt-2'>
           <fieldset className='fieldset'>
-            <legend className='fieldset-legend text-sm text-c-text'>
+            <label
+              htmlFor='goal-level'
+              className='fieldset-legend text-sm text-c-text'
+            >
               Value
-            </legend>
+            </label>
             <select
+              id='goal-level'
               name='level'
               value={formData.level ?? ''}
               onChange={handleChange}
@@ -67,10 +71,14 @@ export function GoalForm({ initialValue, onSubmit, habitId }: GoalFormProps) {
             </select>
           </fieldset>
           <fieldset className='fieldset'>
-            <legend className='fieldset-legend text-sm text-c-text'>
+            <label
+              htmlFor='goal-description'
+              className='fieldset-legend text-sm text-c-text'
+            >
               Description
-            </legend>
+            </label>
             <textarea
+              id='goal-description'
               name='description'
               value={formData.description ?? ''}
               onChange={handleChange}

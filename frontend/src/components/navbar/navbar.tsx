@@ -1,6 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useAuthStore } from '../auth/auth.store';
+import { useGoalStore } from '../goals/goal.store';
+import { useGroupStore } from '../groups/group.store';
+import { useHabitStore } from '../habits/habit.store';
 import { ThemeToggle } from '../theme-toggle';
 
 export function Navbar() {
@@ -69,10 +73,18 @@ function DesktopNavbar() {
 
 function NavLinks({ onItemClick }: { onItemClick?: () => void }) {
   let navigate = useNavigate();
+  let queryClient = useQueryClient();
   let setUser = useAuthStore((state) => state.setUser);
+  let setToken = useAuthStore((state) => state.setToken);
 
   let handleLogout = () => {
     setUser(null);
+    setToken(null);
+    useHabitStore.getState().setHabits([]);
+    useGoalStore.getState().setGoals([]);
+    useGroupStore.getState().setGroups([]);
+    useGroupStore.getState().setLastUpdated(new Date(0).toISOString());
+    queryClient.clear();
     navigate({ to: '/auth/signup' });
     onItemClick?.();
   };

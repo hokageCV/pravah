@@ -1,8 +1,8 @@
 import { sentryVitePlugin } from '@sentry/vite-plugin';
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import { TanStackRouterVite } from '@tanstack/router-plugin/vite';
 import tailwindcss from '@tailwindcss/vite';
+import { TanStackRouterVite } from '@tanstack/router-plugin/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const pwPlugin = VitePWA({
@@ -20,39 +20,39 @@ const pwPlugin = VitePWA({
       {
         src: '/favicon/favicon-16x16.png',
         sizes: '16x16',
-        type: 'image/png'
+        type: 'image/png',
       },
       {
         src: '/favicon/favicon-32x32.png',
         sizes: '32x32',
-        type: 'image/png'
+        type: 'image/png',
       },
       {
         src: '/favicon/android-chrome-512x512.png',
         sizes: '512x512',
         type: 'image/png',
-        purpose: 'any'
+        purpose: 'any',
       },
       {
         src: '/favicon/maskable-icon.png',
         type: 'image/png',
         sizes: '512x512',
-        purpose: 'maskable'
-      }
+        purpose: 'maskable',
+      },
     ],
     screenshots: [
       {
         src: '/home_page_1024x1024.png',
         sizes: '1024x1024',
         type: 'image/png',
-        form_factor: 'wide'
+        form_factor: 'wide',
       },
       {
         src: '/home_page_512x512.png',
         sizes: '512x512',
         type: 'image/png',
-        form_factor: 'narrow'
-      }
+        form_factor: 'narrow',
+      },
     ],
   },
   workbox: {
@@ -65,12 +65,12 @@ const pwPlugin = VitePWA({
           cacheName: 'google-fonts-cache',
           expiration: {
             maxEntries: 10,
-            maxAgeSeconds: 60 * 60 * 24 * 365
+            maxAgeSeconds: 60 * 60 * 24 * 365,
           },
           cacheableResponse: {
-            statuses: [0, 200]
-          }
-        }
+            statuses: [0, 200],
+          },
+        },
       },
       {
         urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
@@ -79,15 +79,15 @@ const pwPlugin = VitePWA({
           cacheName: 'gstatic-fonts-cache',
           expiration: {
             maxEntries: 10,
-            maxAgeSeconds: 60 * 60 * 24 * 365
+            maxAgeSeconds: 60 * 60 * 24 * 365,
           },
           cacheableResponse: {
-            statuses: [0, 200]
-          }
-        }
-      }
-    ]
-  }
+            statuses: [0, 200],
+          },
+        },
+      },
+    ],
+  },
 });
 
 // https://vitejs.dev/config/
@@ -100,10 +100,12 @@ export default defineConfig({
     sentryVitePlugin({
       org: 'chaitanyavaru',
       project: 'pravah',
+      telemetry: false,
     }),
     sentryVitePlugin({
       org: 'chaitanyavaru',
       project: 'pravah',
+      telemetry: false,
     }),
   ],
 

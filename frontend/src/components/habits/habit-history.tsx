@@ -3,7 +3,10 @@ import { capitalize } from '../../utils/text';
 import { LogGraph } from '../logs/log-graph';
 import { useHabitStore } from './habit.store';
 
-function getHabitStartYear(createdAt: string, currentYear: number): number {
+function getHabitStartYear(
+  createdAt: string | null,
+  currentYear: number,
+): number {
   let parsed = Number(createdAt?.slice(0, 4));
   if (!Number.isInteger(parsed) || parsed < 1970 || parsed > currentYear)
     return currentYear;

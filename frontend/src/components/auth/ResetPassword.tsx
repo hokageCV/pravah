@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { Link, useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { BASE_URL } from '../../constants';
+import { api, responseBody } from '../../utils/api';
 import { PasswordInput } from './password';
 
 export function ResetPassword() {
@@ -21,18 +21,9 @@ export function ResetPassword() {
       token: string;
       password: string;
     }) => {
-      let res = await fetch(`${BASE_URL}/auth/reset-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, password }),
-      });
-
-      if (!res.ok) {
-        let data = await res.json();
-        throw new Error(data.error || 'Failed to reset password');
-      }
-
-      return res.json();
+      return responseBody(
+        api.auth['reset-password'].$post({ json: { token, password } }),
+      );
     },
     onSuccess: () => {
       router.navigate({ to: '/auth/login', search: { resetSuccess: true } });

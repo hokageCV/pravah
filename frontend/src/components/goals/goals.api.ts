@@ -1,45 +1,53 @@
-import { BASE_URL } from '../../constants';
 import type { Goal } from '../../types';
-import { safeFetch } from '../../utils/api';
+import { api, responseData } from '../../utils/api';
 
 export async function fetchGoals(habitId: number): Promise<Goal[]> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/goals?habit_id=${habitId}`,
-    method: 'GET',
-  });
-  return result.data;
+  return responseData(
+    api.goals.index.$get({ query: { habit_id: String(habitId) } }),
+  );
 }
 
 export async function createGoal(data: Partial<Goal>): Promise<Goal> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/goals/`,
-    method: 'POST',
-    data,
-  });
-  return result.data;
+  if (
+    data.habitId === undefined ||
+    data.level === undefined ||
+    data.description === undefined
+  )
+    throw new Error('Goal habit, level, and description are required');
+  return responseData(
+    api.goals.index.$post({
+      json: {
+        habitId: data.habitId,
+        level: data.level,
+        description: data.description,
+        targetValue: data.targetValue,
+        unit: data.unit,
+      },
+    }),
+  );
 }
 
 export async function fetchGoal(goalId: number): Promise<Goal> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/goals/${goalId}`,
-    method: 'GET',
-  });
-  return result.data;
+  return responseData(api.goals[':id'].$get({ param: { id: String(goalId) } }));
 }
 
 export async function updateGoal(goal: Goal): Promise<Goal> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/goals/${goal.id}`,
-    method: 'PATCH',
-    data: goal,
-  });
-  return result.data;
+  return responseData(
+    api.goals[':id'].$patch({
+      param: { id: String(goal.id) },
+      json: {
+        habitId: goal.habitId,
+        level: goal.level,
+        description: goal.description,
+        targetValue: goal.targetValue,
+        unit: goal.unit,
+      },
+    }),
+  );
 }
 
-export async function deleteGoal(goalId: number): Promise<Goal> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/goals/${goalId}`,
-    method: 'DELETE',
-  });
-  return result.data;
+export async function deleteGoal(goalId: number): Promise<number> {
+  return responseData(
+    api.goals[':id'].$delete({ param: { id: String(goalId) } }),
+  );
 }

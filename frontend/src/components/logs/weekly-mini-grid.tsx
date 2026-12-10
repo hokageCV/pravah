@@ -4,7 +4,7 @@ import type { Log } from '../../types';
 type WeeklyMiniGridProps = {
   logs: Log[];
   habitId: number;
-  habitCreatedAt: string;
+  habitCreatedAt: string | null;
 };
 
 function getWeekDates(): string[] {
@@ -42,7 +42,7 @@ export function WeeklyMiniGrid({
     return map;
   }, [logs]);
 
-  let createdAtDateStr = habitCreatedAt.split('T')[0];
+  let createdAtDateStr = (habitCreatedAt ?? '1970-01-01').split('T')[0];
   let today = new Date().toISOString().split('T')[0];
 
   return (

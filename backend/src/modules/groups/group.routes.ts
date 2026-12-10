@@ -1,5 +1,13 @@
 import { Hono } from 'hono';
 import {
+  insertGroupHabitSchema,
+  insertGroupMemberSchema,
+  insertGroupSchema,
+} from '@/db/schema';
+import { jsonInput } from '@/lib/rpc-validation';
+import { validator } from 'hono/validator';
+import { z } from 'zod';
+import {
   create as habitsCreate,
   destroy as habitsDestroy,
   index as habitsIndex,
@@ -21,25 +29,37 @@ import {
   joined,
 } from './groups.controllers';
 
-const groupRoutes = new Hono();
-
-groupRoutes.get('/joined', joined);
-groupRoutes.post('/', create);
-groupRoutes.get('/', index);
-groupRoutes.delete('/:groupId', destroy);
-
-groupRoutes.get('/:groupId/members/search', membershipSearch);
-groupRoutes.get('/:groupId/members/with-habits', membersWithHabits);
-groupRoutes.get('/:groupId/members', membershipIndex);
-groupRoutes.post('/:groupId/members', membershipCreate);
-groupRoutes.delete('/:groupId/members', membershipDestroy);
-
-groupRoutes.get('/:groupId/habits/search', habitsSearch);
-groupRoutes.get('/:groupId/habits/:userId', habitsShow);
-groupRoutes.get('/:groupId/habits', habitsIndex);
-groupRoutes.post('/:groupId/habits', habitsCreate);
-groupRoutes.delete('/:groupId/habits/:habitId', habitsDestroy);
-
-groupRoutes.get('/:groupId/grades/:year/:month', getGrades);
+const groupRoutes = new Hono()
+  .get('/joined', joined)
+  .post('/', jsonInput(insertGroupSchema), (c) => create(c))
+  .get('/', index)
+  .delete('/:groupId', destroy)
+  .get(
+    '/:groupId/members/search',
+    validator('query', (value: { query: string }) => value),
+    (c) => membershipSearch(c),
+  )
+  .get('/:groupId/members/with-habits', membersWithHabits)
+  .get('/:groupId/members', membershipIndex)
+  .post('/:groupId/members', jsonInput(insertGroupMemberSchema), (c) =>
+    membershipCreate(c),
+  )
+  .delete(
+    '/:groupId/members',
+    jsonInput(z.object({ userId: z.number() })),
+    (c) => membershipDestroy(c),
+  )
+  .get(
+    '/:groupId/habits/search',
+    validator('query', (value: { query: string }) => value),
+    (c) => habitsSearch(c),
+  )
+  .get('/:groupId/habits/:userId', habitsShow)
+  .get('/:groupId/habits', habitsIndex)
+  .post('/:groupId/habits', jsonInput(insertGroupHabitSchema), (c) =>
+    habitsCreate(c),
+  )
+  .delete('/:groupId/habits/:habitId', habitsDestroy)
+  .get('/:groupId/grades/:year/:month', getGrades);
 
 export default groupRoutes;

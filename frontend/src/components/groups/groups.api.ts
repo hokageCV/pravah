@@ -1,35 +1,23 @@
-import { BASE_URL } from '../../constants';
 import type { Grade, Group } from '../../types';
-import { safeFetch } from '../../utils/api';
+import { api, responseData } from '../../utils/api';
 
 export async function fetchGroups(): Promise<Group[]> {
-  let result = await safeFetch({ url: `${BASE_URL}/groups`, method: 'GET' });
-  return result.data;
+  return responseData(api.groups.index.$get());
 }
 
 export async function fetchJoinedGroups(): Promise<Group[]> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/groups/joined`,
-    method: 'GET',
-  });
-  return result.data;
+  return responseData(api.groups.joined.$get());
 }
 
 export async function createGroup(data: Partial<Group>): Promise<Group> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/groups`,
-    method: 'POST',
-    data,
-  });
-  return result.data;
+  if (data.name === undefined) throw new Error('Group name is required');
+  return responseData(api.groups.index.$post({ json: { name: data.name } }));
 }
 
-export async function deleteGroup(id: number): Promise<Group> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/groups/${id}`,
-    method: 'DELETE',
-  });
-  return result.data;
+export async function deleteGroup(id: number): Promise<number> {
+  return responseData(
+    api.groups[':groupId'].$delete({ param: { groupId: String(id) } }),
+  );
 }
 
 export async function fetchGroupGrades(
@@ -37,9 +25,13 @@ export async function fetchGroupGrades(
   year: number,
   month: number,
 ): Promise<Grade[]> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/groups/${groupId}/grades/${year}/${month}`,
-    method: 'GET',
-  });
-  return result.data;
+  return responseData(
+    api.groups[':groupId'].grades[':year'][':month'].$get({
+      param: {
+        groupId: String(groupId),
+        year: String(year),
+        month: String(month),
+      },
+    }),
+  );
 }

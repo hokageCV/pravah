@@ -1,42 +1,32 @@
-import { BASE_URL } from '../../constants';
 import type { Habit } from '../../types';
-import { safeFetch } from '../../utils/api';
+import { api, responseData } from '../../utils/api';
 
 export async function fetchHabits(): Promise<Habit[]> {
-  let result = await safeFetch({ url: `${BASE_URL}/habits`, method: 'GET' });
-  return result.data;
+  return responseData(api.habits.index.$get());
 }
 
 export async function createHabit(data: Partial<Habit>): Promise<Habit> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/habits`,
-    method: 'POST',
-    data,
-  });
-  return result.data;
+  if (data.name === undefined) throw new Error('Habit name is required');
+  return responseData(
+    api.habits.index.$post({
+      json: { name: data.name, description: data.description },
+    }),
+  );
 }
 
 export async function fetchHabit(id: number): Promise<Habit> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/habits/${id}`,
-    method: 'GET',
-  });
-  return result.data;
+  return responseData(api.habits[':id'].$get({ param: { id: String(id) } }));
 }
 
 export async function updateHabit(habit: Habit): Promise<Habit> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/habits/${habit.id}`,
-    method: 'PATCH',
-    data: habit,
-  });
-  return result.data;
+  return responseData(
+    api.habits[':id'].$patch({
+      param: { id: String(habit.id) },
+      json: { name: habit.name, description: habit.description },
+    }),
+  );
 }
 
-export async function deleteHabit(id: number): Promise<Habit> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/habits/${id}`,
-    method: 'DELETE',
-  });
-  return result.data;
+export async function deleteHabit(id: number): Promise<number> {
+  return responseData(api.habits[':id'].$delete({ param: { id: String(id) } }));
 }

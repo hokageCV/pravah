@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { BASE_URL } from '../../constants';
+import { api, responseBody } from '../../utils/api';
 import { useAuthStore } from './auth.store';
 import { PasswordInput } from './password';
 
@@ -21,24 +21,10 @@ export function Signup() {
       email: string;
       password: string;
     }) => {
-      let res = await fetch(`${BASE_URL}/auth/signup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      if (!res.ok) throw new Error('Signup failed');
-
-      let headers = res.headers;
-      let client = headers.get('client') || '';
-      let accessToken = headers.get('access-token') || '';
-      let uid = headers.get('uid') || '';
-      let data = await res.json();
-
-      return { data, client, accessToken, uid };
+      return responseBody(api.auth.signup.$post({ json: formData }));
     },
 
-    onSuccess: ({ data }) => {
+    onSuccess: (data) => {
       setUser({
         id: data.user.id,
         username: data.user.username,

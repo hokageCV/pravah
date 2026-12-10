@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSound } from 'react-sounds';
-import type { Habit } from '../../types';
+import type { GoalLevel, Habit } from '../../types';
 import { capitalize } from '../../utils/text';
 import { useGoalStore } from '../goals/goal.store';
 import { fetchGoals } from '../goals/goals.api';
@@ -17,7 +17,7 @@ type LogModalProps = {
 export function LogModal({ habit, onClose, showDate = false }: LogModalProps) {
   let queryClient = useQueryClient();
   let habitId = habit.id;
-  let [goalLevel, setGoalLevel] = useState('A');
+  let [goalLevel, setGoalLevel] = useState<GoalLevel>('A');
   let { play: playHabitLogged } = useSound('arcade/coin');
   let [selectedDate, setSelectedDate] = useState(
     () => new Date().toISOString().split('T')[0],
@@ -52,7 +52,7 @@ export function LogModal({ habit, onClose, showDate = false }: LogModalProps) {
   };
 
   let storedGoals = useGoalStore((s) => s.goals).filter(
-    (goal) => goal.habitId == habit.id,
+    (goal) => goal.habitId === habit.id,
   );
   let { data: fetchedGoals } = useQuery({
     queryKey: ['goals'],
@@ -158,7 +158,7 @@ function DateSelector({
 
   return (
     <div className='mb-4'>
-      <label className='block text-sm font-medium text-c-text mb-2'>Date</label>
+      <span className='block text-sm font-medium text-c-text mb-2'>Date</span>
       <div className='flex gap-2 flex-wrap'>
         {options.map((option) => (
           <button

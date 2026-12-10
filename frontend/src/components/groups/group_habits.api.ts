@@ -1,50 +1,42 @@
-import { BASE_URL } from '../../constants';
-import type { GroupHabit, Habit } from '../../types';
-import { safeFetch } from '../../utils/api';
+import type { Habit } from '../../types';
+import { api, responseData } from '../../utils/api';
 
 export async function searchHabits(
   groupId: number,
   query: string,
-): Promise<Habit[]> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/groups/${groupId}/habits/search?query=${query}`,
-    method: 'GET',
-  });
-  return result.data;
+): Promise<Pick<Habit, 'id' | 'name'>[]> {
+  return responseData(
+    api.groups[':groupId'].habits.search.$get({
+      param: { groupId: String(groupId) },
+      query: { query },
+    }),
+  );
 }
 
-export async function addHabitToGroup(
-  groupId: number,
-  habitId: number,
-): Promise<GroupHabit> {
-  let data = { habitId };
-
-  let result = await safeFetch({
-    url: `${BASE_URL}/groups/${groupId}/habits`,
-    method: 'POST',
-    data,
-  });
-  return result.data;
+export async function addHabitToGroup(groupId: number, habitId: number) {
+  return responseData(
+    api.groups[':groupId'].habits.$post({
+      param: { groupId: String(groupId) },
+      json: { habitId },
+    }),
+  );
 }
 
-export async function fetchExistingHabits(
-  groupId: number,
-  userId: number,
-): Promise<Partial<Habit>[]> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/groups/${groupId}/habits/${userId}`,
-    method: 'GET',
-  });
-  return result.data;
+export async function fetchExistingHabits(groupId: number, userId: number) {
+  return responseData(
+    api.groups[':groupId'].habits[':userId'].$get({
+      param: { groupId: String(groupId), userId: String(userId) },
+    }),
+  );
 }
 
 export async function deleteGroupHabit(
   groupId: number,
   habitId: number,
-): Promise<GroupHabit> {
-  let result = await safeFetch({
-    url: `${BASE_URL}/groups/${groupId}/habits/${habitId}`,
-    method: 'DELETE',
-  });
-  return result.data;
+): Promise<number> {
+  return responseData(
+    api.groups[':groupId'].habits[':habitId'].$delete({
+      param: { groupId: String(groupId), habitId: String(habitId) },
+    }),
+  );
 }

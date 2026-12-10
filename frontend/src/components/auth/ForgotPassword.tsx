@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { BASE_URL } from '../../constants';
+import { api, responseBody } from '../../utils/api';
 
 export function ForgotPassword() {
   let [email, setEmail] = useState('');
@@ -9,15 +9,9 @@ export function ForgotPassword() {
 
   let mutation = useMutation({
     mutationFn: async (email: string) => {
-      let res = await fetch(`${BASE_URL}/auth/forgot-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-
-      if (!res.ok) throw new Error('Failed to send reset email');
-
-      return res.json();
+      return responseBody(
+        api.auth['forgot-password'].$post({ json: { email } }),
+      );
     },
     onSuccess: () => {
       setSuccess(true);

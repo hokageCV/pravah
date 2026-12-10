@@ -6,7 +6,7 @@ import { verify } from 'hono/jwt';
 
 type UserTokenPayload = { userId: number };
 
-const jwtMiddleware = (): MiddlewareHandler => {
+export const jwtMiddleware = (): MiddlewareHandler => {
   return async (c, next) => {
     const token = c.req.header('Authorization')?.split(' ')[1];
     if (!token) return c.json({ error: 'Unauthorized' }, 401);
@@ -20,7 +20,7 @@ const jwtMiddleware = (): MiddlewareHandler => {
   };
 };
 
-const currentUser = (): MiddlewareHandler => {
+export const currentUser = (): MiddlewareHandler => {
   return async (c: Context, next) => {
     const token = c.req.header('Authorization')?.split(' ')[1];
     if (!token) return c.json({ error: 'Unauthorized' }, 401);
@@ -44,11 +44,4 @@ const currentUser = (): MiddlewareHandler => {
     c.set('currentUser', user);
     await next();
   };
-};
-
-export const secureRoute = (app: any, path: string, router: typeof app) => {
-  app.use(`${path}/*`, jwtMiddleware());
-  app.use(`${path}/*`, currentUser());
-
-  app.route(path, router);
 };

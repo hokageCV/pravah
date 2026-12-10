@@ -2,18 +2,18 @@ export type User = {
   id: number;
   username: string;
   email: string;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: string | null;
+  updatedAt: string | null;
 };
 
 export type Habit = {
   id: number;
   userId: number;
   name: string;
-  isActive: boolean;
-  description?: string;
-  createdAt: string;
-  updatedAt: string;
+  isActive: boolean | null;
+  description: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
 };
 
 export type GoalLevel = 'A' | 'B' | 'C';
@@ -24,19 +24,18 @@ export type Goal = {
   level: GoalLevel;
   targetValue: number;
   unit: string;
-  description?: string;
-  createdAt: string;
-  updatedAt: string;
+  description: string;
+  createdAt: string | null;
+  updatedAt: string | null;
 };
 
 export type Log = {
   id: number;
   habitId: number;
   date: string;
-  goalLevel?: string;
-  actualValue: number;
-  createdAt: string;
-  updatedAt: string;
+  goalLevel: GoalLevel;
+  createdAt: string | null;
+  updatedAt: string | null;
 };
 
 export type StreakInfo = {
@@ -53,24 +52,16 @@ export type Group = {
   id: number;
   name: string;
   ownerId: number;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: string | null;
+  updatedAt?: string | null;
 };
 
 export type Membership = {
   id: number;
   groupId: number;
-  userdId: number;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type GroupHabit = {
-  id: number;
-  groupId: number;
-  habitId: number;
-  createdAt: string;
-  updatedAt: string;
+  userId: number;
+  createdAt: string | null;
+  updatedAt: string | null;
 };
 
 export type MemberHabit = {
@@ -78,7 +69,7 @@ export type MemberHabit = {
   userName: string;
   habitId: number;
   habitName: string;
-  habitCreatedAt: string;
+  habitCreatedAt: string | null;
 };
 
 export type DayData = {
@@ -91,12 +82,6 @@ export type MonthData = {
   name: string;
   days: (DayData | null)[];
 };
-
-export type NotificationPermissionStatus =
-  | 'granted'
-  | 'denied'
-  | 'default'
-  | 'unsupported';
 
 export type Grade = {
   userId: number;

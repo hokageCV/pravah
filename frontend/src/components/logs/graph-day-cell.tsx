@@ -5,7 +5,7 @@ type DayCellProps = {
   logGoalLevels: Map<string, string>;
   index: number;
   habitId: number;
-  habitCreatedAt: string;
+  habitCreatedAt: string | null;
 };
 
 export function DayCell({
@@ -26,7 +26,7 @@ export function DayCell({
   let key = `${habitId}_${dayDateStr}`;
   let goalLevel = logGoalLevels.get(key);
 
-  let createdAtDateStr = habitCreatedAt.split('T')[0];
+  let createdAtDateStr = (habitCreatedAt ?? '1970-01-01').split('T')[0];
   let today = new Date().toISOString().split('T')[0];
 
   let isToday = dayDateStr === today;

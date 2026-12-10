@@ -21,7 +21,7 @@ export function LogList({ habitId }: LogListProps) {
     queryFn: () => fetchLogs(habitId),
   });
   useEffect(() => {
-    if (fetchedLogs) setLogs(fetchedLogs);
+    if (fetchedLogs) setLogs(fetchedLogs.logs);
   }, [fetchedLogs]);
 
   let { mutate } = useMutation({
@@ -47,7 +47,9 @@ export function LogList({ habitId }: LogListProps) {
             <span>
               {log.goalLevel}: {log.date}{' '}
             </span>
-            <button onClick={() => handleDelete(log.id)}>Delete</button>
+            <button type='button' onClick={() => handleDelete(log.id)}>
+              Delete
+            </button>
           </li>
         ))}
       </ul>

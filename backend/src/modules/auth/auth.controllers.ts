@@ -109,7 +109,7 @@ export async function profile(c: Context) {
   }
 }
 
-function sanitizeUser(user: any) {
+function sanitizeUser(user: typeof users.$inferSelect) {
   let { id, username, email, createdAt, updatedAt } = user;
   return { id, username, email, createdAt, updatedAt };
 }
@@ -164,7 +164,10 @@ export async function forgotPassword(c: Context) {
     await sendPasswordResetEmail(c.env, frontendUrl, email, token);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
-    c.var.logger.error({ error: message }, 'Failed to send password reset email');
+    c.var.logger.error(
+      { error: message },
+      'Failed to send password reset email',
+    );
     console.error('[forgot-password] email send failed:', message);
   }
 

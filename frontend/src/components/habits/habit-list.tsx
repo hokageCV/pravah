@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import type { DriveStep } from 'driver.js';
 import { useEffect } from 'react';
 import type { Habit } from '../../types';
 import { capitalize } from '../../utils/text';
@@ -8,11 +9,31 @@ import { fetchGoals } from '../goals/goals.api';
 import { CreateLog } from '../logs/create-log';
 import { fetchWeeklyLogs } from '../logs/log.api';
 import { WeeklyMiniGrid } from '../logs/weekly-mini-grid';
+import { usePageTour } from '../tour/use-page-tour';
 import { useHabitStore } from './habit.store';
 import { fetchHabits } from './habits.api';
 
 const secondaryAction =
   'inline-flex items-center justify-center rounded-lg border border-c-border bg-c-surface px-3 py-2 text-sm font-semibold text-c-text hover:bg-c-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent';
+
+const emptyHabitSteps: DriveStep[] = [
+  {
+    element: '[data-tour="habits-create-first"]',
+    popover: {
+      title: 'Create your first habit',
+      description: 'Add a habit here, then set a goal to start tracking it.',
+    },
+  },
+];
+const populatedHabitSteps: DriveStep[] = [
+  {
+    element: '[data-tour="habits-first-link"]',
+    popover: {
+      title: 'Open a habit',
+      description: 'Select a habit to record progress and see its history.',
+    },
+  },
+];
 
 function HabitAction({ habit }: { habit: Habit }) {
   const goals = useQuery({
@@ -56,10 +77,18 @@ export function HabitList() {
       if (user?.id) return fetchHabits();
       return Promise.reject(new Error('User is not logged in.'));
     },
-    initialData: habits.length ? habits : undefined,
+    initialData:
+      habits.length && habits.every((habit) => habit.userId === user?.id)
+        ? habits
+        : undefined,
     staleTime: 5 * 60 * 1000,
     refetchInterval: 30 * 1000,
   });
+  usePageTour(
+    'habits',
+    data?.length ? populatedHabitSteps : emptyHabitSteps,
+    !!data && !isError && !!user?.id,
+  );
 
   useEffect(() => {
     if (data) setHabits(data);
@@ -124,7 +153,11 @@ export function HabitList() {
           <p className='my-4 text-c-text-muted'>
             Create your first habit, then set a goal to start logging.
           </p>
-          <Link to='/habits/create' className={secondaryAction}>
+          <Link
+            to='/habits/create'
+            data-tour='habits-create-first'
+            className={secondaryAction}
+          >
             + Create Habit
           </Link>
         </section>
@@ -144,7 +177,7 @@ export function HabitList() {
             </p>
           )}
           <ul className='divide-y divide-c-border rounded-2xl border border-c-border bg-c-surface px-4 sm:px-6'>
-            {data.map((habit) => (
+            {data.map((habit, index) => (
               <li
                 key={habit.id}
                 className='grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto_8rem] sm:items-center'
@@ -152,6 +185,7 @@ export function HabitList() {
                 <div className='min-w-0'>
                   <h2>
                     <Link
+                      data-tour={index === 0 ? 'habits-first-link' : undefined}
                       to='/habits/$habitId'
                       params={{ habitId: String(habit.id) }}
                       className='break-words text-lg font-semibold text-c-text hover:underline'

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import type { DriveStep } from 'driver.js';
 import type { Habit } from '../../types';
 import { capitalize } from '../../utils/text';
 import { useAuthStore } from '../auth/auth.store';
@@ -8,12 +9,40 @@ import { useGoalStore } from '../goals/goal.store';
 import { fetchGoals } from '../goals/goals.api';
 import { CreateLog } from '../logs/create-log';
 import { LogGraph } from '../logs/log-graph';
+import { usePageTour } from '../tour/use-page-tour';
 import { useHabitStore } from './habit.store';
 import { deleteHabit } from './habits.api';
 import { useHabit } from './use-habit';
 
 const textLink =
   'text-sm font-medium text-c-text-muted hover:text-c-text hover:underline focus-visible:outline-offset-4';
+
+const logSteps: DriveStep[] = [
+  {
+    element: '[data-tour="habit-progress-action"]',
+    popover: {
+      title: 'Record progress',
+      description: 'Log today’s progress toward your goal here.',
+    },
+  },
+  {
+    element: '[data-tour="habit-history"]',
+    popover: {
+      title: 'Find your history',
+      description: 'See your progress by year and open the full history here.',
+    },
+  },
+];
+const firstGoalSteps: DriveStep[] = [
+  {
+    element: '[data-tour="habit-progress-action"]',
+    popover: {
+      title: 'Set your first goal',
+      description: 'Set a goal before you start recording progress.',
+    },
+  },
+  logSteps[1],
+];
 
 export default function ShowHabit() {
   const { habitId } = useParams({ from: '/habits/$habitId/' });
@@ -28,6 +57,12 @@ export default function ShowHabit() {
     queryFn: () => fetchGoals(id),
     enabled: !!habit,
   });
+  usePageTour(
+    'habit-detail',
+    goals.data?.length ? logSteps : firstGoalSteps,
+    !!habit && habit.userId === user?.id && goals.isSuccess,
+    habitId,
+  );
   const deletion = useMutation({
     mutationFn: deleteHabit,
     onSuccess: () => {
@@ -66,9 +101,12 @@ export default function ShowHabit() {
             <div className='ml-auto flex items-center gap-2'>
               {goals.data &&
                 (goals.data.length ? (
-                  <CreateLog habit={habit} showDate />
+                  <span data-tour='habit-progress-action'>
+                    <CreateLog habit={habit} showDate />
+                  </span>
                 ) : (
                   <Link
+                    data-tour='habit-progress-action'
                     to='/goals/create'
                     search={{ habitId: id }}
                     className='rounded-lg bg-c-accent-subtle px-3.5 py-2 text-sm font-semibold text-[#2f2418] hover:bg-c-accent-hover'
@@ -117,6 +155,7 @@ export default function ShowHabit() {
                 {new Date().getUTCFullYear()} progress
               </h2>
               <Link
+                data-tour='habit-history'
                 to='/habits/$habitId/history'
                 params={{ habitId }}
                 className={textLink}

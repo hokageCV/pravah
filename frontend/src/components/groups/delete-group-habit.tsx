@@ -22,6 +22,11 @@ export function DeleteGroupHabit({
     mutationFn: () => deleteGroupHabit(groupId, habitId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['group_logs', groupId] });
+      queryClient.invalidateQueries({
+        queryKey: ['group_members_with_habits', groupId],
+      });
+      queryClient.invalidateQueries({ queryKey: ['group_habits', groupId] });
+      queryClient.invalidateQueries({ queryKey: ['group_grades', groupId] });
       onDelete?.();
     },
   });
@@ -35,6 +40,7 @@ export function DeleteGroupHabit({
   return (
     <>
       <button
+        type='button'
         onClick={handleDeleteClick}
         disabled={deleteMutation.isPending}
         className='p-1 text-c-text hover:text-c-danger disabled:opacity-50 cursor-pointer'

@@ -67,14 +67,14 @@ test('three members see another member’s new progress; unsharing and deletion 
 
     await alicePage.getByRole('link', { name: 'Home' }).click();
     await alicePage.getByRole('link', { name: aliceHabit.name }).click();
-    await alicePage.getByRole('link', { name: '+ Create Goal' }).click();
+    await alicePage.getByRole('link', { name: 'Set first goal' }).click();
     await alicePage.getByRole('combobox', { name: 'Value' }).selectOption('A');
     await alicePage
       .getByRole('textbox', { name: 'Description' })
       .fill('Shared progress');
     await alicePage.getByRole('button', { name: 'Save Goal' }).click();
     await alicePage.getByRole('button', { name: 'Add Progress' }).click();
-    await alicePage.getByRole('button', { name: 'Submit' }).click();
+    await alicePage.getByRole('button', { name: 'Save progress' }).click();
     await expect(
       alicePage.getByRole('img', { name: `${today}: Goal A` }),
     ).toBeVisible();
@@ -82,7 +82,7 @@ test('three members see another member’s new progress; unsharing and deletion 
     // A fresh navigation forces the shared activity and leaderboard to be fetched
     // after Alice's update, rather than relying on another member's local cache.
     await bobPage.getByRole('link', { name: group }).click();
-    const aliceCard = bobPage.locator('.grid-flex > div').filter({
+    const aliceCard = bobPage.getByRole('article').filter({
       has: bobPage.getByRole('heading', {
         name: `U${alice.username.slice(1)}`,
         exact: true,

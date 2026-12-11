@@ -30,7 +30,7 @@ test('progress survives a fresh login and browser context', async ({
     await page.getByRole('link', { name: habit }).click();
     await expect(page.getByRole('heading', { name: habit })).toBeVisible();
 
-    await page.getByRole('link', { name: '+ Create Goal' }).click();
+    await page.getByRole('link', { name: 'Set first goal' }).click();
     await page.getByRole('combobox', { name: 'Value' }).selectOption('A');
     await page
       .getByRole('textbox', { name: 'Description' })
@@ -39,8 +39,10 @@ test('progress survives a fresh login and browser context', async ({
     await expect(page.getByText('Read one page')).toBeVisible();
 
     await page.getByRole('button', { name: 'Add Progress' }).click();
-    await page.getByRole('button', { name: 'Today' }).click();
-    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page.getByRole('combobox', { name: 'Log date' })).toHaveValue(
+      today,
+    );
+    await page.getByRole('button', { name: 'Save progress' }).click();
     await expect(
       page.getByRole('img', { name: `${today}: Goal A` }),
     ).toBeVisible();
@@ -58,6 +60,11 @@ test('progress survives a fresh login and browser context', async ({
       .getByRole('textbox', { name: 'Password', exact: true })
       .fill(password);
     await page.getByRole('button', { name: 'Log In' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Your habits' }),
+    ).toBeVisible();
+    await expect(page.getByText('1 of 1 habit logged today')).toBeVisible();
+    await expect(page.getByText('✓ Logged today')).toBeVisible();
     await page.getByRole('link', { name: habit }).click();
     await page.getByRole('link', { name: 'View all years' }).click();
     await expect(page.getByRole('heading', { name: habit })).toBeVisible();

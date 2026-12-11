@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import type { Group } from '../../types';
-import { AddSvg } from '../svgs/add';
 import { AddMembersModal } from './add-members-modal';
 
 type AddMembersProp = {
   group: Group;
+  iconOnly?: boolean;
 };
 
-export function AddMembers({ group }: AddMembersProp) {
+export function AddMembers({ group, iconOnly = false }: AddMembersProp) {
   let [showModal, setShowModal] = useState(false);
   let handleClose = () => setShowModal(false);
 
@@ -16,10 +16,26 @@ export function AddMembers({ group }: AddMembersProp) {
       <button
         type='button'
         onClick={() => setShowModal(true)}
-        className='grid size-8 cursor-pointer place-items-center rounded-md text-c-text-muted transition-colors hover:bg-c-surface-muted hover:text-c-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-c-accent'
+        className={`text-sm text-c-text-muted hover:text-c-text ${iconOnly ? 'grid size-9 place-items-center rounded-md hover:bg-c-surface-muted' : 'py-2 hover:underline'}`}
+        title={iconOnly ? 'Add member' : undefined}
         aria-label={`Add a member to ${group.name}`}
       >
-        <AddSvg className='w-4 h-4' />
+        {iconOnly ? (
+          <svg
+            aria-hidden='true'
+            viewBox='0 0 24 24'
+            className='size-5'
+            fill='none'
+            stroke='currentColor'
+            strokeWidth='1.6'
+            strokeLinecap='round'
+          >
+            <circle cx='9' cy='7.5' r='3.25' />
+            <path d='M2.5 20v-1a6.5 6.5 0 0 1 13 0v1M18.5 7v6m-3-3h6' />
+          </svg>
+        ) : (
+          'Add member'
+        )}
       </button>
 
       {showModal && <AddMembersModal group={group} close={handleClose} />}

@@ -2,38 +2,54 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Group } from '../../types';
 import { useAuthStore } from '../auth/auth.store';
-import { AddSvg } from '../svgs/add';
 import { AddHabitsModal } from './add-habits-modal';
 import { fetchExistingHabits } from './group_habits.api';
 
 type AddHabitsProp = {
   group: Group;
+  iconOnly?: boolean;
 };
 
-export function AddHabits({ group }: AddHabitsProp) {
+export function AddHabits({ group, iconOnly = false }: AddHabitsProp) {
   let [showModal, setShowModal] = useState(false);
   let handleClose = () => setShowModal(false);
 
   let userId = useAuthStore((state) => state?.user?.id);
-  if (!userId) return null;
 
-  let { data, isLoading, isError, error } = useQuery({
+  let { data, isLoading, isError } = useQuery({
     queryKey: ['group_habits', group.id, userId],
-    queryFn: () => fetchExistingHabits(group.id, userId),
+    queryFn: () => fetchExistingHabits(group.id, Number(userId)),
     enabled: !!userId,
   });
 
-  if (isLoading || isError || (data && data?.length > 0)) return null;
+  if (!userId || isLoading || isError || data?.length) return null;
 
   return (
     <div>
       <button
         type='button'
         onClick={() => setShowModal(true)}
-        className='grid size-8 cursor-pointer place-items-center rounded-md text-c-text-muted transition-colors hover:bg-c-surface-muted hover:text-c-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-c-accent'
+        className={`text-sm text-c-text-muted hover:text-c-text ${iconOnly ? 'grid size-9 place-items-center rounded-md hover:bg-c-surface-muted' : 'py-2 hover:underline'}`}
+        title={iconOnly ? 'Share habit' : undefined}
         aria-label={`Add a habit to ${group.name}`}
       >
-        <AddSvg className='w-4 h-4' />
+        {iconOnly ? (
+          <svg
+            aria-hidden='true'
+            viewBox='0 0 24 24'
+            className='size-5'
+            fill='none'
+            stroke='currentColor'
+            strokeWidth='1.6'
+          >
+            <path d='m7.6 10.8 8.8-5m-8.8 7.4 8.8 5' />
+            <circle cx='5.5' cy='12' r='2.5' />
+            <circle cx='18.5' cy='4.5' r='2.5' />
+            <circle cx='18.5' cy='19.5' r='2.5' />
+          </svg>
+        ) : (
+          'Share habit'
+        )}
       </button>
 
       {showModal && <AddHabitsModal group={group} close={handleClose} />}

@@ -1,68 +1,84 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { capitalize } from '../../utils/text';
-import { useGroupStore } from './group.store';
+import { useAuthStore } from '../auth/auth.store';
+import { AddHabits } from './add-habits';
+import { AddMembers } from './add-members';
 import { fetchMembersWithHabits } from './group_members.api';
 import { GroupLeaderboard } from './group-leaderboard';
 import { GroupLogGraph } from './group-log-graph';
+import { fetchJoinedGroups } from './groups.api';
 
 export function ShowGroup() {
-  let { groupId } = useParams({ strict: false }) as { groupId: string };
-  let id = Number(groupId);
-  let group = useGroupStore((state) => state.groups.find((g) => g.id === id));
-
-  let { data, isLoading, isError, error } = useQuery({
-    queryKey: ['groups', id],
-    queryFn: () => fetchMembersWithHabits(id),
+  const { groupId } = useParams({ from: '/groups/$groupId/' });
+  const id = Number(groupId);
+  const userId = useAuthStore((state) => state.user?.id);
+  const joined = useQuery({
+    queryKey: ['groups', userId],
+    queryFn: fetchJoinedGroups,
+    enabled: !!userId,
   });
-
-  if (isLoading)
-    return (
-      <main className='mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8'>
-        <p className='py-8 text-sm text-c-text-muted'>Loading group...</p>
-      </main>
-    );
-  if (isError)
-    return (
-      <main className='mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8'>
-        <p className='rounded-lg bg-c-primary/10 px-3 py-2 text-sm text-c-primary'>
-          Error: {(error as Error).message}
-        </p>
-      </main>
-    );
-  if (!data || data.length === 0)
-    return (
-      <main className='mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8'>
-        <Link
-          to='/groups'
-          className='mb-3 inline-flex rounded-md text-sm font-medium text-c-text-muted transition-colors hover:text-c-accent-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-c-accent'
-        >
-          ← All groups
-        </Link>
-        <section className='rounded-xl border border-c-border bg-c-surface p-4 shadow-sm sm:p-5'>
-          <p className='text-sm leading-relaxed text-c-text-muted'>
-            No members or shared habits found for this group yet.
-          </p>
-        </section>
-      </main>
-    );
-
+  const group = joined.data?.find((item) => item.id === id);
+  const activity = useQuery({
+    queryKey: ['group_members_with_habits', id],
+    queryFn: () => fetchMembersWithHabits(id),
+    enabled: !!group,
+  });
   return (
-    <main className='mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8'>
+    <main className='mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10'>
       <Link
         to='/groups'
-        className='mb-3 inline-flex rounded-md text-sm font-medium text-c-text-muted transition-colors hover:text-c-accent-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-c-accent'
+        className='text-sm text-c-text-muted hover:text-c-text hover:underline'
       >
         ← All groups
       </Link>
-
-      <section className='rounded-xl border border-c-border bg-c-surface p-4 shadow-sm sm:p-5'>
-        <h1 className='text-xl font-semibold tracking-tight text-c-text sm:text-2xl'>
-          {capitalize(group?.name)}
-        </h1>
-      </section>
-      <GroupLeaderboard groupId={id} />
-      <GroupLogGraph groupId={id} usersData={data} />
+      {group ? (
+        <>
+          <header className='mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-c-border pb-5'>
+            <h1 className='min-w-0 break-words text-2xl font-semibold tracking-tight text-c-text'>
+              {capitalize(group.name)}
+            </h1>
+            <div className='flex items-center gap-4'>
+              <AddHabits group={group} />
+              {group.ownerId === userId && <AddMembers group={group} />}
+            </div>
+          </header>
+          <section className='py-7 sm:py-9'>
+            <div className='mb-4 flex items-baseline justify-between gap-3'>
+              <h2 className='font-semibold text-c-text'>Shared progress</h2>
+              <span className='text-sm text-c-text-muted'>
+                {new Date().toLocaleDateString(undefined, {
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </span>
+            </div>
+            {activity.data?.length ? (
+              <GroupLogGraph groupId={id} usersData={activity.data} />
+            ) : (
+              <p className='text-sm text-c-text-muted'>
+                {activity.error?.message ??
+                  (activity.isPending
+                    ? 'Loading shared habits…'
+                    : 'No shared habits yet.')}
+              </p>
+            )}
+          </section>
+          <section className='border-t border-c-border pt-6'>
+            <h2 className='mb-3 font-semibold text-c-text'>
+              Monthly leaderboard
+            </h2>
+            <GroupLeaderboard groupId={id} />
+          </section>
+        </>
+      ) : (
+        <p className='mt-4 text-c-text-muted'>
+          {joined.error?.message ??
+            (userId && joined.isPending
+              ? 'Loading group…'
+              : 'Group not found.')}
+        </p>
+      )}
     </main>
   );
 }

@@ -100,23 +100,9 @@ export function StreakDisplay({
   streakInfo: { currentStreak: number; longestStreak: number };
 }) {
   return (
-    <div className='mb-8 grid grid-cols-2 gap-3 sm:flex'>
-      <div className='rounded-xl bg-c-background/60 px-4 py-3 sm:min-w-36'>
-        <p className='text-2xl font-bold tracking-tight text-c-accent'>
-          {streakInfo.currentStreak}
-        </p>
-        <p className='mt-0.5 text-xs font-medium text-c-text-muted'>
-          Current streak
-        </p>
-      </div>
-      <div className='rounded-xl bg-c-background/60 px-4 py-3 sm:min-w-36'>
-        <p className='text-2xl font-bold tracking-tight text-c-text'>
-          {streakInfo.longestStreak}
-        </p>
-        <p className='mt-0.5 text-xs font-medium text-c-text-muted'>
-          Longest streak
-        </p>
-      </div>
-    </div>
+    <p className='mb-5 text-sm tabular-nums text-c-text-muted'>
+      {streakInfo.currentStreak}-day streak · Best: {streakInfo.longestStreak}{' '}
+      {streakInfo.longestStreak === 1 ? 'day' : 'days'}
+    </p>
   );
 }

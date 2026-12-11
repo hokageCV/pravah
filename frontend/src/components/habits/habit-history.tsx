@@ -1,7 +1,7 @@
 import { Link, useParams } from '@tanstack/react-router';
 import { capitalize } from '../../utils/text';
 import { LogGraph } from '../logs/log-graph';
-import { useHabitStore } from './habit.store';
+import { useHabit } from './use-habit';
 
 function getHabitStartYear(
   createdAt: string | null,
@@ -15,12 +15,11 @@ function getHabitStartYear(
 
 export function HabitHistory() {
   let { habitId } = useParams({ strict: false }) as { habitId: string };
-  let id = Number(habitId);
-  let habit = useHabitStore((state) => state.habits.find((h) => h.id === id));
+  let { data: habit, error } = useHabit(habitId);
 
   let currentYear = new Date().getUTCFullYear();
 
-  if (!habit) return <p>Habit not found.</p>;
+  if (!habit) return <p>{error?.message ?? 'Loading habit…'}</p>;
 
   let startYear = getHabitStartYear(habit.createdAt, currentYear);
   let years: number[] = [];

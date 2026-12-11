@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { Group, User } from '../../types';
 import { createMembership, searchUsers } from './group_members.api';
@@ -11,6 +11,7 @@ type AddMembersProps = {
 type UserOption = Pick<User, 'id' | 'username'>;
 
 export function AddMembersModal({ group, close }: AddMembersProps) {
+  const queryClient = useQueryClient();
   let [query, setQuery] = useState('');
   let [results, setResults] = useState<UserOption[]>([]);
   let [selectedUser, setSelectedUser] = useState<UserOption | null>(null);
@@ -31,7 +32,7 @@ export function AddMembersModal({ group, close }: AddMembersProps) {
       .catch(console.error);
 
     return () => controller.abort();
-  }, [query]);
+  }, [query, group.id]);
 
   useEffect(() => {
     let handleClickOutside = (e: MouseEvent) => {
@@ -57,7 +58,13 @@ export function AddMembersModal({ group, close }: AddMembersProps) {
       if (!selectedUser) throw new Error('No user selected');
       return createMembership(group.id, selectedUser.id);
     },
-    onSuccess: () => close(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ['group_members_with_habits', group.id],
+      });
+      queryClient.invalidateQueries({ queryKey: ['group_grades', group.id] });
+      close();
+    },
     onError: (err) => console.error('Membership creation failed:', err),
   });
 
@@ -90,12 +97,14 @@ export function AddMembersModal({ group, close }: AddMembersProps) {
             {showDropdown && query.length >= 3 && (
               <ul className='absolute z-10 w-full bg-c-surface border border-c-border mt-1 rounded-md shadow max-h-60 overflow-y-auto'>
                 {results.map((user) => (
-                  <li
-                    key={user.id}
-                    onClick={() => handleSelect(user)}
-                    className='p-2 hover:bg-c-surface-muted cursor-pointer text-c-text'
-                  >
-                    {user.username}
+                  <li key={user.id}>
+                    <button
+                      type='button'
+                      onClick={() => handleSelect(user)}
+                      className='w-full p-2 text-left hover:bg-c-surface-muted cursor-pointer text-c-text'
+                    >
+                      {user.username}
+                    </button>
                   </li>
                 ))}
 
@@ -111,10 +120,10 @@ export function AddMembersModal({ group, close }: AddMembersProps) {
           <div className='flex justify-end gap-2 pt-2'>
             <button
               type='submit'
-              disabled={!selectedUser || status == 'pending'}
+              disabled={!selectedUser || status === 'pending'}
               className='bg-c-accent text-white px-4 py-2 rounded-md hover:bg-c-accent-hover cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
             >
-              {status == 'pending' ? 'Adding...' : 'Submit'}
+              {status === 'pending' ? 'Adding...' : 'Submit'}
             </button>
             <button
               type='button'
@@ -124,6 +133,11 @@ export function AddMembersModal({ group, close }: AddMembersProps) {
               Cancel
             </button>
           </div>
+          {error && (
+            <p role='alert' className='text-sm text-c-primary'>
+              {error.message}
+            </p>
+          )}
         </form>
       </div>
     </div>

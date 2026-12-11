@@ -13,11 +13,11 @@ function Component() {
     >
       <div className='mb-5 flex items-center justify-between gap-4'>
         <h1 className='text-xl font-semibold tracking-tight text-c-text'>
-          Groups
+          Your groups
         </h1>
         <Link
           to='/groups/create'
-          className='inline-flex shrink-0 items-center rounded-lg bg-c-accent px-3 py-2 text-sm font-semibold text-[#2f2418] shadow-sm transition-all hover:-translate-y-0.5 hover:bg-c-accent-hover hover:shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-c-accent motion-reduce:transform-none'
+          className='shrink-0 py-2 text-sm text-c-text-muted hover:text-c-text hover:underline focus-visible:outline-offset-2'
         >
           + Create Group
         </Link>

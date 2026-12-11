@@ -16,11 +16,15 @@ test('edits a habit and goal without changing another habit history', async ({
     const page = await browserContext.newPage();
     await login(page, user.email, user.password);
     await page.getByRole('link', { name: first.name }).click();
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.evaluate(() => localStorage.removeItem('pravah-habit-storage'));
+    await page.reload();
+    await expect(page.getByRole('heading', { name: first.name })).toBeVisible();
+    await page.getByLabel('Habit actions').click();
+    await page.getByRole('link', { name: 'Edit', exact: true }).click();
     await page.getByRole('textbox', { name: 'Name' }).fill(updatedName);
     await page.getByRole('button', { name: 'Save Habit' }).click();
     await page.getByRole('link', { name: updatedName }).click();
-    await page.getByRole('link', { name: '+ Create Goal' }).click();
+    await page.getByRole('link', { name: 'Set first goal' }).click();
     await page.getByRole('combobox', { name: 'Value' }).selectOption('B');
     await page
       .getByRole('textbox', { name: 'Description' })
@@ -28,6 +32,7 @@ test('edits a habit and goal without changing another habit history', async ({
     await page.getByRole('button', { name: 'Save Goal' }).click();
     await expect(page.getByText('Walk ten minutes')).toBeVisible();
 
+    await page.getByRole('button', { name: 'Manage' }).click();
     await page.getByRole('link', { name: 'Edit goal B' }).click();
     await page
       .getByRole('textbox', { name: 'Description' })
@@ -37,7 +42,7 @@ test('edits a habit and goal without changing another habit history', async ({
 
     await page.getByRole('button', { name: 'Add Progress' }).click();
     await page.getByRole('radio', { name: 'Goal B' }).check();
-    await page.getByRole('button', { name: 'Submit' }).click();
+    await page.getByRole('button', { name: 'Save progress' }).click();
     await expect(
       page.getByRole('img', { name: `${today}: Goal B` }),
     ).toBeVisible();

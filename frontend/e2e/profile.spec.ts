@@ -42,7 +42,7 @@ test('profile, appearance and information routes', async ({
       await visitorPage.goto('http://localhost:3001/info');
       await expect(
         visitorPage.getByRole('heading', {
-          name: /Build unstoppable Momentum/,
+          name: 'Make room for small habits.',
         }),
       ).toBeVisible();
     } finally {

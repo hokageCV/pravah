@@ -1,110 +1,124 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
-import { useEffect } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
 import type { Goal } from '../../types';
 import { capitalize } from '../../utils/text';
 import { DeleteSvg } from '../svgs/delete';
 import { EditSvg } from '../svgs/edit';
 import { useGoalStore } from './goal.store';
-import { deleteGoal, fetchGoals } from './goals.api';
+import { deleteGoal } from './goals.api';
 
-export function GoalList() {
-  let queryClient = useQueryClient();
-  let { habitId: habitIdParam } = useParams({ strict: false });
-  let habitId = Number(habitIdParam);
+const swatches = { A: 'bg-c-goal-a', B: 'bg-c-goal-b', C: 'bg-c-goal-c' };
+const iconAction =
+  'grid size-9 shrink-0 place-items-center rounded-md text-base text-c-text-muted hover:bg-c-surface-muted hover:text-c-text focus-visible:outline-offset-2';
+const action =
+  'text-sm font-medium text-c-text-muted hover:text-c-text hover:underline';
 
-  let { goals: storedGoals, removeGoal } = useGoalStore();
-
-  let currentHabitGoals = storedGoals.filter((g) => g.habitId === habitId);
-  let hasGoals = currentHabitGoals.length > 0;
-
-  let {
-    data: fetchedGoals,
-    isLoading,
-    isError,
-    error,
-  } = useQuery({
-    queryKey: ['goals', habitId],
-    queryFn: () => fetchGoals(habitId),
-    enabled: !hasGoals,
+export function GoalList({
+  habitId,
+  goals,
+}: {
+  habitId: number;
+  goals: Goal[];
+}) {
+  const [managing, setManaging] = useState(false);
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const store = useGoalStore.getState();
+    store.setGoals([
+      ...store.goals.filter((goal) => goal.habitId !== habitId),
+      ...goals,
+    ]);
+  }, [goals, habitId]);
+  const deletion = useMutation({
+    mutationFn: deleteGoal,
+    onSuccess: (_, id) => {
+      queryClient.setQueryData<Goal[]>(['goals', habitId], (old) =>
+        old?.filter((goal) => goal.id !== id),
+      );
+    },
   });
 
-  useEffect(() => {
-    if (fetchedGoals) {
-      let goalStore = useGoalStore.getState();
-      let otherHabitGoals = goalStore.goals.filter(
-        (goal) => goal.habitId !== habitId,
-      );
-      goalStore.setGoals([...otherHabitGoals, ...fetchedGoals]);
-    }
-  }, [fetchedGoals, habitId]);
-
-  let handleDelete = async (goal: Goal) => {
-    if (confirm(`Delete "${goal.description}"?`)) {
-      try {
-        await deleteGoal(goal.id);
-        removeGoal(goal.id);
-        queryClient.setQueryData<Goal[]>(['goals', goal.habitId], (old = []) =>
-          old.filter((g) => g.id !== goal.id),
-        );
-      } catch (err) {
-        console.log((err as Error).message);
-      }
-    }
-  };
-
-  let goals = hasGoals ? currentHabitGoals : fetchedGoals || [];
-
-  if (isLoading && !hasGoals)
-    return <p className='py-4 text-sm text-c-text-muted'>Loading goals...</p>;
-  if (isError)
-    return (
-      <p className='rounded-lg bg-c-primary/10 px-3 py-2 text-sm text-c-primary'>
-        Error: {(error as Error).message}
-      </p>
-    );
-  if (!goals.length)
-    return (
-      <p className='py-4 text-sm leading-relaxed text-c-text-muted'>
-        No goals yet. Add one to define what progress looks like.
-      </p>
-    );
-
   return (
-    <ul className='space-y-2'>
-      {[...goals]
-        .sort((a, b) => a.level.localeCompare(b.level))
-        .map((goal) => (
-          <li
-            key={goal.id}
-            className='flex min-w-0 items-center gap-3 rounded-xl border border-c-border bg-c-background/40 px-3 py-2.5'
+    <>
+      <div className='flex items-center justify-between'>
+        <h2 className='font-semibold text-c-text'>Goals</h2>
+        {!!goals.length && (
+          <button
+            type='button'
+            aria-expanded={managing}
+            onClick={() => setManaging(!managing)}
+            className={action}
           >
-            <span className='grid size-7 shrink-0 place-items-center rounded-lg border border-c-accent/50 text-xs font-bold text-c-text'>
-              {goal.level}
-            </span>
-            <span className='min-w-0 flex-1 truncate text-sm text-c-text'>
-              {capitalize(goal.description)}
-            </span>
-            <div className='flex shrink-0 items-center gap-1'>
-              <Link
-                to='/goals/$goalId/edit'
-                params={{ goalId: goal.id.toString() }}
-                aria-label={`Edit goal ${goal.level}`}
-                className='grid size-8 cursor-pointer place-items-center rounded-lg text-c-text-muted transition-colors hover:bg-c-surface-muted hover:text-c-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-c-accent'
+            {managing ? 'Done' : 'Manage'}
+          </button>
+        )}
+      </div>
+      {!goals.length ? (
+        <p className='mt-2 text-sm text-c-text-muted'>
+          Set a goal to start logging progress.
+        </p>
+      ) : (
+        <ul
+          className={
+            managing ? 'mt-3 grid gap-3' : 'mt-3 flex flex-wrap gap-x-6 gap-y-2'
+          }
+        >
+          {[...goals]
+            .sort((a, b) => a.level.localeCompare(b.level))
+            .map((goal) => (
+              <li
+                key={goal.id}
+                className='flex min-w-0 items-center gap-2 text-sm'
               >
-                <EditSvg aria-hidden='true' focusable='false' />
-              </Link>
-              <button
-                type='button'
-                onClick={() => handleDelete(goal)}
-                aria-label={`Delete goal ${goal.level}`}
-                className='grid size-8 cursor-pointer place-items-center rounded-lg text-c-text-muted transition-colors hover:bg-c-primary/10 hover:text-c-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-c-primary'
-              >
-                <DeleteSvg aria-hidden='true' focusable='false' />
-              </button>
-            </div>
-          </li>
-        ))}
-    </ul>
+                <span
+                  aria-hidden='true'
+                  className={`size-3 shrink-0 rounded-sm ${swatches[goal.level]}`}
+                />
+                <span className='min-w-0 break-words'>
+                  <span className='sr-only'>Goal {goal.level}: </span>
+                  {capitalize(goal.description)}
+                </span>
+                {managing && (
+                  <>
+                    <Link
+                      to='/goals/$goalId/edit'
+                      params={{ goalId: String(goal.id) }}
+                      aria-label={`Edit goal ${goal.level}`}
+                      title='Edit goal'
+                      className={`ml-auto ${iconAction}`}
+                    >
+                      <EditSvg aria-hidden='true' />
+                    </Link>
+                    <button
+                      type='button'
+                      disabled={deletion.isPending}
+                      aria-label={`Delete goal ${goal.level}`}
+                      onClick={() => {
+                        if (confirm(`Delete "${goal.description}"?`))
+                          deletion.mutate(goal.id);
+                      }}
+                      title='Delete goal'
+                      className={iconAction}
+                    >
+                      <DeleteSvg aria-hidden='true' />
+                    </button>
+                  </>
+                )}
+              </li>
+            ))}
+        </ul>
+      )}
+      {managing && goals.length > 0 && goals.length < 3 && (
+        <Link
+          to='/goals/create'
+          search={{ habitId }}
+          className={`mt-3 inline-block ${action}`}
+        >
+          + Create Goal
+        </Link>
+      )}
+      {deletion.error && <p role='alert'>{deletion.error.message}</p>}
+    </>
   );
 }

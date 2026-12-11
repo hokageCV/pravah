@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useSound } from 'react-sounds';
 import type { Group, Habit } from '../../types';
@@ -12,6 +12,7 @@ type AddHabitsProps = {
 type HabitOption = Pick<Habit, 'id' | 'name'>;
 
 export function AddHabitsModal({ group, close }: AddHabitsProps) {
+  const queryClient = useQueryClient();
   let [query, setQuery] = useState('');
   let [results, setResults] = useState<HabitOption[]>([]);
   let [selectedHabit, setSelectedHabit] = useState<HabitOption | null>(null);
@@ -33,7 +34,7 @@ export function AddHabitsModal({ group, close }: AddHabitsProps) {
       .catch(console.error);
 
     return () => controller.abort();
-  }, [query]);
+  }, [query, group.id]);
 
   useEffect(() => {
     let handleClickOutside = (e: MouseEvent) => {
@@ -61,7 +62,13 @@ export function AddHabitsModal({ group, close }: AddHabitsProps) {
     },
     onSuccess: () => {
       playSuccess();
-      setTimeout(close, 800);
+      queryClient.invalidateQueries({
+        queryKey: ['group_members_with_habits', group.id],
+      });
+      queryClient.invalidateQueries({ queryKey: ['group_habits', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['group_logs', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['group_grades', group.id] });
+      close();
     },
     onError: (err) => console.error('Membership creation failed:', err),
   });
@@ -95,12 +102,14 @@ export function AddHabitsModal({ group, close }: AddHabitsProps) {
             {showDropdown && query.length >= 3 && (
               <ul className='absolute z-10 w-full bg-c-surface border border-c-border mt-1 rounded-md shadow max-h-60 overflow-y-auto'>
                 {results.map((habit) => (
-                  <li
-                    key={habit.id}
-                    onClick={() => handleSelect(habit)}
-                    className='p-2 hover:bg-c-surface-muted cursor-pointer text-c-text'
-                  >
-                    {habit.name}
+                  <li key={habit.id}>
+                    <button
+                      type='button'
+                      onClick={() => handleSelect(habit)}
+                      className='w-full p-2 text-left hover:bg-c-surface-muted cursor-pointer text-c-text'
+                    >
+                      {habit.name}
+                    </button>
                   </li>
                 ))}
 
@@ -116,10 +125,10 @@ export function AddHabitsModal({ group, close }: AddHabitsProps) {
           <div className='flex justify-end gap-2 pt-2'>
             <button
               type='submit'
-              disabled={!selectedHabit || status == 'pending'}
+              disabled={!selectedHabit || status === 'pending'}
               className='bg-c-accent text-white px-4 py-2 rounded-md hover:bg-c-accent-hover cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
             >
-              {status == 'pending' ? 'Adding...' : 'Submit'}
+              {status === 'pending' ? 'Adding...' : 'Submit'}
             </button>
             <button
               type='button'
@@ -129,6 +138,11 @@ export function AddHabitsModal({ group, close }: AddHabitsProps) {
               Cancel
             </button>
           </div>
+          {error && (
+            <p role='alert' className='text-sm text-c-primary'>
+              {error.message}
+            </p>
+          )}
         </form>
       </div>
     </div>

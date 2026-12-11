@@ -1,180 +1,196 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
 import { useSound } from 'react-sounds';
 import type { GoalLevel, Habit } from '../../types';
 import { capitalize } from '../../utils/text';
-import { useGoalStore } from '../goals/goal.store';
 import { fetchGoals } from '../goals/goals.api';
 import { createLog } from './log.api';
 
-type LogModalProps = {
+const swatches = { A: 'bg-c-goal-a', B: 'bg-c-goal-b', C: 'bg-c-goal-c' };
+
+export function LogModal({
+  habit,
+  onClose,
+  showDate = false,
+}: {
   habit: Habit;
   onClose: () => void;
   showDate?: boolean;
-};
-
-export function LogModal({ habit, onClose, showDate = false }: LogModalProps) {
-  let queryClient = useQueryClient();
-  let habitId = habit.id;
-  let [goalLevel, setGoalLevel] = useState<GoalLevel>('A');
-  let { play: playHabitLogged } = useSound('arcade/coin');
-  let [selectedDate, setSelectedDate] = useState(
-    () => new Date().toISOString().split('T')[0],
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(today);
+  const [choice, setChoice] = useState<GoalLevel>();
+  const queryClient = useQueryClient();
+  const { play: playLogged } = useSound('arcade/coin');
+  const { play: playError } = useSound('notification/error');
+  const goals = useQuery({
+    queryKey: ['goals', habit.id],
+    queryFn: () => fetchGoals(habit.id),
+  });
+  const options = [...(goals.data ?? [])].sort((a, b) =>
+    a.level.localeCompare(b.level),
   );
-  let { play: playError } = useSound('notification/error');
+  const selected =
+    options.length === 1
+      ? options[0].level
+      : options.find((goal) => goal.level === choice)?.level;
 
-  let { mutate, status, error } = useMutation({
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  function closeDialog() {
+    dialog.current?.close();
+    onClose();
+  }
+
+  const save = useMutation({
     mutationFn: createLog,
-    onSuccess: (newLog) => {
-      playHabitLogged();
-      let logYear = Number(newLog?.date?.slice(0, 4));
-      if (Number.isInteger(logYear)) {
-        queryClient.invalidateQueries({
-          queryKey: ['logs', habitId, logYear],
-        });
-      } else {
-        queryClient.invalidateQueries({ queryKey: ['logs', habitId] });
-      }
-      setTimeout(onClose, 1000);
+    onSuccess: (log) => {
+      queryClient.invalidateQueries({ queryKey: ['habits', 'weekly-logs'] });
+      queryClient.invalidateQueries({
+        queryKey: ['logs', habit.id, Number(log.date.slice(0, 4))],
+      });
+      playLogged();
+      closeDialog();
     },
     onError: () => playError(),
   });
 
-  let handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const logData = showDate
-      ? { habitId, goalLevel, date: selectedDate }
-      : { habitId, goalLevel };
-
-    mutate(logData);
-  };
-
-  let storedGoals = useGoalStore((s) => s.goals).filter(
-    (goal) => goal.habitId === habit.id,
-  );
-  let { data: fetchedGoals } = useQuery({
-    queryKey: ['goals'],
-    queryFn: () => fetchGoals(habitId),
-    enabled: !storedGoals,
-  });
-  let goals = storedGoals || fetchedGoals;
-
-  return createPortal(
-    <div className='fixed inset-0 z-50 flex items-center justify-center bg-[rgba(0,0,0,0.50)]'>
-      <div className='bg-c-surface p-6 rounded-xl shadow-xl w-full max-w-md'>
-        <h2 className='text-xl font-semibold mb-4 text-c-text'>
-          Add Progress for
-          <span className='text-c-primary'> {habit.name}</span>
-        </h2>
-        <form onSubmit={handleSubmit} className='space-y-4'>
-          <input type='hidden' value={habitId} />
-
-          {showDate && (
-            <DateSelector
-              selectedDate={selectedDate}
-              onDateChange={setSelectedDate}
-            />
-          )}
-
-          <div>
-            <ul>
-              {goals.map((goal) => (
-                <li
-                  key={goal.level}
-                  className=' grid grid-cols-[auto_auto_1fr] items-center gap-2 py-2'
-                >
-                  <input
-                    type='radio'
-                    aria-label={`Goal ${goal.level}`}
-                    name='goalLevel'
-                    value={goal.level}
-                    checked={goalLevel === goal.level}
-                    onChange={() => setGoalLevel(goal.level)}
-                    className='radio radio-lg bg-c-surface checked:bg-c-accent-subtle'
-                  />
-                  <div className='font-medium text-sm text-c-text'>
-                    {goal.level}
-                  </div>
-                  <div className='text-sm pl-3 text-c-text-muted'>
-                    {capitalize(goal.description)}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className='flex justify-end gap-2 pt-2'>
-            <button
-              type='submit'
-              className='bg-c-accent text-white px-4 py-2 rounded-md hover:bg-c-accent-hover cursor-pointer'
-            >
-              Submit
-            </button>
-            <button
-              type='button'
-              onClick={onClose}
-              className='bg-c-surface-muted text-c-text px-4 py-2 rounded-md hover:bg-c-border cursor-pointer'
-            >
-              Cancel
-            </button>
-          </div>
-
-          {status === 'pending' && (
-            <p className='text-sm text-c-text-muted'>Creating...</p>
-          )}
-          {status === 'error' && (
-            <p className='text-sm text-red-500'>{(error as Error).message}</p>
-          )}
-        </form>
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-function DateSelector({
-  selectedDate,
-  onDateChange,
-}: {
-  selectedDate: string;
-  onDateChange: (dateString: string) => void;
-}) {
-  const options = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const value = d.toISOString().split('T')[0];
-    let label: string;
-    if (i === 0) label = 'Today';
-    else if (i === 1) label = 'Yesterday';
-    else
-      label = d.toLocaleDateString('en-US', {
-        weekday: 'short',
-        day: 'numeric',
-      });
-    return { label, value };
-  });
-
   return (
-    <div className='mb-4'>
-      <span className='block text-sm font-medium text-c-text mb-2'>Date</span>
-      <div className='flex gap-2 flex-wrap'>
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type='button'
-            onClick={() => onDateChange(option.value)}
-            className={`px-3 py-2 rounded-md text-sm font-medium cursor-pointer ${
-              selectedDate === option.value
-                ? 'bg-c-accent text-white'
-                : 'bg-c-surface-muted text-c-text hover:bg-c-border'
-            }`}
+    <dialog
+      ref={dialog}
+      aria-labelledby='log-habit-title'
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!save.isPending) closeDialog();
+      }}
+      className='fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-c-border bg-c-surface p-5 text-left text-c-text shadow-xl backdrop:bg-black/45 sm:p-6'
+    >
+      <header className='mb-5 flex items-baseline justify-between gap-3'>
+        <h2
+          id='log-habit-title'
+          className='min-w-0 break-words text-xl font-semibold'
+        >
+          {capitalize(habit.name)}
+        </h2>
+        {showDate && (
+          <select
+            aria-label='Log date'
+            value={date}
+            disabled={save.isPending}
+            onChange={(event) => {
+              setDate(event.target.value);
+              save.reset();
+            }}
+            className='max-w-36 rounded-md bg-c-surface-muted px-2 py-1 text-sm text-c-text'
           >
-            {option.label}
+            {Array.from({ length: 7 }, (_, index) => {
+              const day = new Date(today);
+              day.setUTCDate(day.getUTCDate() - index);
+              const value = day.toISOString().slice(0, 10);
+              const label =
+                index === 0
+                  ? 'Today'
+                  : index === 1
+                    ? 'Yesterday'
+                    : day.toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        timeZone: 'UTC',
+                      });
+              return (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              );
+            })}
+          </select>
+        )}
+      </header>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (selected && !save.isPending)
+            save.mutate({
+              habitId: habit.id,
+              goalLevel: selected,
+              ...(showDate && { date }),
+            });
+        }}
+      >
+        <fieldset disabled={save.isPending}>
+          <legend className='mb-2 text-sm text-c-text-muted'>
+            What did you do?
+          </legend>
+          {options.map((goal) => (
+            <label
+              key={goal.id}
+              className='relative flex cursor-pointer items-center gap-3 rounded-lg px-3 py-3 text-sm hover:bg-c-surface-muted has-checked:bg-c-surface-muted has-focus-visible:outline-2'
+            >
+              <span
+                aria-hidden='true'
+                className={`size-3 shrink-0 rounded-sm ${swatches[goal.level]}`}
+              />
+              <span className='min-w-0 flex-1 break-words'>
+                <span className='sr-only'>Goal {goal.level}: </span>
+                {capitalize(goal.description)}
+              </span>
+              <input
+                type='radio'
+                name='goalLevel'
+                value={goal.level}
+                checked={selected === goal.level}
+                onChange={() => {
+                  setChoice(goal.level);
+                  save.reset();
+                }}
+                className='peer absolute inset-0 h-full w-full cursor-pointer opacity-0'
+              />
+              <span
+                aria-hidden='true'
+                className='invisible peer-checked:visible'
+              >
+                ✓
+              </span>
+            </label>
+          ))}
+          {goals.isPending && <output>Loading goals…</output>}
+          {goals.isError && (
+            <button type='button' onClick={() => goals.refetch()}>
+              Couldn’t load goals. Try again
+            </button>
+          )}
+          {goals.data?.length === 0 && (
+            <p className='text-sm'>Set a goal before logging progress.</p>
+          )}
+        </fieldset>
+        {save.error && (
+          <p role='alert' className='mt-3 text-sm text-c-primary'>
+            {save.error.message}
+          </p>
+        )}
+        <footer className='mt-5 flex items-center justify-end gap-3 border-t border-c-border pt-4'>
+          <button
+            type='button'
+            onClick={closeDialog}
+            disabled={save.isPending}
+            className='rounded-md px-3 py-2 text-sm text-c-text-muted hover:text-c-text'
+          >
+            Cancel
           </button>
-        ))}
-      </div>
-    </div>
+          <button
+            type='submit'
+            disabled={!selected || save.isPending}
+            className='rounded-lg bg-c-accent px-4 py-2 text-sm font-semibold text-[#2f2418] hover:bg-c-accent-hover disabled:opacity-50'
+          >
+            {save.isPending ? 'Saving…' : 'Save progress'}
+          </button>
+        </footer>
+      </form>
+    </dialog>
   );
 }

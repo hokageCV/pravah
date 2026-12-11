@@ -15,7 +15,13 @@ test('three goal levels, duplicate progress, goal removal and habit deletion', a
     await login(page, user.email, user.password);
     await page.getByRole('link', { name: first.name }).click();
     for (const level of ['A', 'B', 'C']) {
-      await page.getByRole('link', { name: '+ Create Goal' }).click();
+      if (level !== 'A')
+        await page.getByRole('button', { name: 'Manage' }).click();
+      await page
+        .getByRole('link', {
+          name: level === 'A' ? 'Set first goal' : '+ Create Goal',
+        })
+        .click();
       await page.getByRole('combobox', { name: 'Value' }).selectOption(level);
       await page
         .getByRole('textbox', { name: 'Description' })
@@ -23,21 +29,21 @@ test('three goal levels, duplicate progress, goal removal and habit deletion', a
       await page.getByRole('button', { name: 'Save Goal' }).click();
       await expect(page.getByText(`Goal ${level} task`)).toBeVisible();
     }
-    await expect(page.getByText('3/3')).toBeVisible();
+    await page.getByRole('button', { name: 'Manage' }).click();
     await expect(page.getByRole('link', { name: '+ Create Goal' })).toHaveCount(
       0,
     );
 
     await page.getByRole('button', { name: 'Add Progress' }).click();
     await page.getByRole('radio', { name: 'Goal C' }).check();
-    await page.getByRole('button', { name: 'Submit' }).click();
+    await page.getByRole('button', { name: 'Save progress' }).click();
     await expect(
       page.getByRole('img', { name: `${today}: Goal C` }),
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Add Progress' }).click();
     await page.getByRole('radio', { name: 'Goal A' }).check();
-    await page.getByRole('button', { name: 'Submit' }).click();
+    await page.getByRole('button', { name: 'Save progress' }).click();
     await expect(
       page.getByText('You have already logged this habit for today.'),
     ).toBeVisible();
@@ -54,6 +60,7 @@ test('three goal levels, duplicate progress, goal removal and habit deletion', a
     ).toBeVisible();
 
     page.once('dialog', (dialog) => dialog.accept());
+    await page.getByLabel('Habit actions').click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.getByRole('link', { name: first.name })).toHaveCount(0);
     await expect(page.getByRole('link', { name: second.name })).toBeVisible();

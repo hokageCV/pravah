@@ -36,7 +36,9 @@ const groupRoutes = new Hono()
   .delete('/:groupId', destroy)
   .get(
     '/:groupId/members/search',
-    validator('query', (value: { query: string }) => value),
+    validator('query', (value) => ({
+      query: typeof value.query === 'string' ? value.query : '',
+    })),
     (c) => membershipSearch(c),
   )
   .get('/:groupId/members/with-habits', membersWithHabits)
@@ -51,7 +53,9 @@ const groupRoutes = new Hono()
   )
   .get(
     '/:groupId/habits/search',
-    validator('query', (value: { query: string }) => value),
+    validator('query', (value) => ({
+      query: typeof value.query === 'string' ? value.query : '',
+    })),
     (c) => habitsSearch(c),
   )
   .get('/:groupId/habits/:userId', habitsShow)

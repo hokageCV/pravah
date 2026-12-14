@@ -12,7 +12,7 @@ export const jwtMiddleware = (): MiddlewareHandler => {
     if (!token) return c.json({ error: 'Unauthorized' }, 401);
 
     try {
-      await verify(token, c.env.JWT_SECRET);
+      await verify(token, c.env.JWT_SECRET, 'HS256');
       await next();
     } catch {
       return c.json({ error: 'Invalid token' }, 401);
@@ -27,7 +27,11 @@ export const currentUser = (): MiddlewareHandler => {
 
     let payload: UserTokenPayload;
     try {
-      payload = (await verify(token, c.env.JWT_SECRET)) as UserTokenPayload;
+      payload = (await verify(
+        token,
+        c.env.JWT_SECRET,
+        'HS256',
+      )) as UserTokenPayload;
     } catch {
       return c.json({ error: 'Invalid token' }, 401);
     }

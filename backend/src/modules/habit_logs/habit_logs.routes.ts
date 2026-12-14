@@ -16,22 +16,31 @@ import {
 const habitLogRoutes = new Hono()
   .get(
     '/grouped-logs',
-    validator('query', (value: { group_id: string }) => value),
+    validator('query', (value) => ({
+      group_id: typeof value.group_id === 'string' ? value.group_id : '',
+    })),
     (c) => groupLogs(c),
   )
   .get(
     '/streaks',
-    validator('query', (value: { habit_id: string }) => value),
+    validator('query', (value) => ({
+      habit_id: typeof value.habit_id === 'string' ? value.habit_id : '',
+    })),
     (c) => getStreaks(c),
   )
   .get(
     '/weekly',
-    validator('query', (value: { habit_ids: string }) => value),
+    validator('query', (value) => ({
+      habit_ids: typeof value.habit_ids === 'string' ? value.habit_ids : '',
+    })),
     (c) => getWeeklyLogs(c),
   )
   .get(
     '/',
-    validator('query', (value: { habit_id: string; year?: string }) => value),
+    validator('query', (value) => ({
+      habit_id: typeof value.habit_id === 'string' ? value.habit_id : '',
+      ...(typeof value.year === 'string' && { year: value.year }),
+    })),
     (c) => index(c),
   )
   .get('/:id', show)

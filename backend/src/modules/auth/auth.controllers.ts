@@ -50,7 +50,10 @@ export async function signup(c: Context) {
 }
 
 export async function login(c: Context) {
-  let { email, password } = await c.req.json();
+  let { email, password } = await c.req.json<{
+    email: string;
+    password: string;
+  }>();
   let db = createDb(c.env);
   let JWT_SECRET = c.env.JWT_SECRET;
 
@@ -83,7 +86,7 @@ export async function profile(c: Context) {
 
   try {
     let token = authHeader.split(' ')[1];
-    let decoded = await verify(token, JWT_SECRET);
+    let decoded = await verify(token, JWT_SECRET, 'HS256');
     if (!decoded)
       return c.json({ error: 'Invalid token' }, HttpStatusCodes.UNAUTHORIZED);
 
@@ -199,7 +202,11 @@ export async function resetPassword(c: Context) {
 
   let payload: ResetTokenPayload;
   try {
-    payload = (await verify(token, c.env.JWT_SECRET)) as ResetTokenPayload;
+    payload = (await verify(
+      token,
+      c.env.JWT_SECRET,
+      'HS256',
+    )) as ResetTokenPayload;
   } catch {
     return c.json(
       { error: 'Invalid or expired reset token' },

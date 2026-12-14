@@ -7,7 +7,9 @@ import { create, destroy, index, show, update } from './goal.controllers';
 const goalRoutes = new Hono()
   .get(
     '/',
-    validator('query', (value: { habit_id: string }) => value),
+    validator('query', (value) => ({
+      habit_id: typeof value.habit_id === 'string' ? value.habit_id : '',
+    })),
     (c) => index(c),
   )
   .get('/:id', show)

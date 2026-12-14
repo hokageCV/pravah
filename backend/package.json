@@ -13,7 +13,7 @@
     "@libsql/client": "^0.15.1",
     "bcryptjs": "^3.0.2",
     "drizzle-orm": "^0.41.0",
-    "hono": "^4.7.5",
+    "hono": "^5.0.2",
     "hono-pino": "^0.8.0",
     "pino": "^9.6.0",
     "stoker": "^1.4.2",

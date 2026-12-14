@@ -13,7 +13,7 @@ importers:
         version: 5.0.3
       '@hono/zod-validator':
         specifier: 0.4.3
-        version: 0.4.3(hono@4.7.5)(zod@3.24.2)
+        version: 0.4.3(hono@5.0.2)(zod@3.24.2)
       '@libsql/client':
         specifier: ^0.15.1
         version: 0.15.1
@@ -24,17 +24,17 @@ importers:
         specifier: ^0.41.0
         version: 0.41.0(@cloudflare/workers-types@4.20250327.0)(@libsql/client@0.15.1)(gel@2.0.1)
       hono:
-        specifier: ^4.7.5
-        version: 4.7.5
+        specifier: ^5.0.2
+        version: 5.0.2
       hono-pino:
         specifier: ^0.8.0
-        version: 0.8.0(hono@4.7.5)(pino@9.6.0)
+        version: 0.8.0(hono@5.0.2)(pino@9.6.0)
       pino:
         specifier: ^9.6.0
         version: 9.6.0
       stoker:
         specifier: ^1.4.2
-        version: 1.4.2(@asteasolutions/zod-to-openapi@7.3.0(zod@3.24.2))(hono@4.7.5)(openapi3-ts@4.4.0)
+        version: 1.4.2(@asteasolutions/zod-to-openapi@7.3.0(zod@3.24.2))(hono@5.0.2)(openapi3-ts@4.4.0)
       validator:
         specifier: ^13.15.0
         version: 13.15.0
@@ -1073,9 +1073,9 @@ packages:
       hono: '>=4.0.0'
       pino: '>=7.1.0'
 
-  hono@4.7.5:
-    resolution: {integrity: sha512-fDOK5W2C1vZACsgLONigdZTRZxuBqFtcKh7bUQ5cVSbwI2RWjloJDcgFOVzbQrlI6pCmhlTsVYZ7zpLj4m4qMQ==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.2:
+    resolution: {integrity: sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w==}
+    engines: {node: '>=22.12.0'}
 
   isexe@3.1.1:
     resolution: {integrity: sha512-LpB/54B+/2J5hqQ7imZHfdU31OlgQqx7ZicVlkm9kzg9/w8GKLEcFfJl/t7DCEDueOyBAD6zCCwTO6Fzs0NoEQ==}
@@ -1584,9 +1584,9 @@ snapshots:
 
   '@getbrevo/brevo@5.0.3': {}
 
-  '@hono/zod-validator@0.4.3(hono@4.7.5)(zod@3.24.2)':
+  '@hono/zod-validator@0.4.3(hono@5.0.2)(zod@3.24.2)':
     dependencies:
-      hono: 4.7.5
+      hono: 5.0.2
       zod: 3.24.2
 
   '@img/colour@1.1.0': {}
@@ -1951,13 +1951,13 @@ snapshots:
     dependencies:
       resolve-pkg-maps: 1.0.0
 
-  hono-pino@0.8.0(hono@4.7.5)(pino@9.6.0):
+  hono-pino@0.8.0(hono@5.0.2)(pino@9.6.0):
     dependencies:
       defu: 6.1.4
-      hono: 4.7.5
+      hono: 5.0.2
       pino: 9.6.0
 
-  hono@4.7.5: {}
+  hono@5.0.2: {}
 
   isexe@3.1.1: {}
 
@@ -2093,10 +2093,10 @@ snapshots:
 
   split2@4.2.0: {}
 
-  stoker@1.4.2(@asteasolutions/zod-to-openapi@7.3.0(zod@3.24.2))(hono@4.7.5)(openapi3-ts@4.4.0):
+  stoker@1.4.2(@asteasolutions/zod-to-openapi@7.3.0(zod@3.24.2))(hono@5.0.2)(openapi3-ts@4.4.0):
     dependencies:
       '@asteasolutions/zod-to-openapi': 7.3.0(zod@3.24.2)
-      hono: 4.7.5
+      hono: 5.0.2
       openapi3-ts: 4.4.0
 
   supports-color@10.2.2: {}

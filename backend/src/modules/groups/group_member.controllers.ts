@@ -127,7 +127,7 @@ export async function membersWithHabits(c: Context) {
 
 export async function destroy(c: Context) {
   let db = createDb(c.env);
-  let body = await c.req.json();
+  let body = await c.req.json<{ userId: number }>();
   let currentUserId = c.get('currentUser').id;
 
   let groupId = Number(c.req.param('groupId'));

@@ -47,9 +47,7 @@ test('previous-year history, month boundary, and a two-day streak', async ({
     await expect(
       page.getByRole('img', { name: `${yesterdayISO}: Goal A` }),
     ).toBeVisible();
-    await expect(page.getByText('Current streak').locator('..')).toContainText(
-      '2',
-    );
+    await expect(page.getByText('2-day streak')).toBeVisible();
     await page.getByRole('link', { name: 'View all years' }).click();
     await expect(
       page.getByRole('region', { name: `${year - 1} activity`, exact: true }),

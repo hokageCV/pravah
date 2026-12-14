@@ -9,11 +9,11 @@ import { ThemeToggle } from '../theme-toggle';
 
 export function Navbar() {
   let user = useAuthStore((state) => state.user);
-  if (!user) return null;
-
   let [isDrawerOpen, setIsDrawerOpen] = useState(false);
   let toggleDrawer = () => setIsDrawerOpen(!isDrawerOpen);
   let closeDrawer = () => setIsDrawerOpen(false);
+
+  if (!user) return null;
 
   return (
     <>

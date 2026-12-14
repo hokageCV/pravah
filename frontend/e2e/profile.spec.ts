@@ -34,7 +34,7 @@ test('profile, appearance and information routes', async ({
     await expect(page.locator('html')).not.toHaveClass(/dark/);
     await page.goto('/about');
     await expect(
-      page.getByRole('heading', { name: 'The Pravah Method' }),
+      page.getByRole('heading', { name: 'About Pravah' }),
     ).toBeVisible();
     const visitor = await context(browser);
     try {

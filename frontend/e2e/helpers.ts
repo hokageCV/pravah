@@ -38,6 +38,13 @@ export async function habit(
 
 export async function context(browser: Browser): Promise<BrowserContext> {
   const browserContext = await browser.newContext({ timezoneId: 'UTC' });
+  // These tests cover app flows, not the first-visit tours, which intercept clicks.
+  await browserContext.addInitScript(() => {
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key: string) {
+      return key.startsWith('pravah:tour:') ? 'seen' : getItem.call(this, key);
+    };
+  });
   await browserContext.route('**/*', (route) => {
     const host = new URL(route.request().url()).hostname;
     return host === 'localhost' || host === '127.0.0.1'

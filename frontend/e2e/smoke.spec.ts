@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { context } from './helpers';
 
 test('progress survives a fresh login and browser context', async ({
   browser,
@@ -9,9 +10,8 @@ test('progress survives a fresh login and browser context', async ({
   const habit = `Read ${randomUUID()}`;
   const today = new Date().toISOString().slice(0, 10);
 
-  const first = await browser.newContext({ timezoneId: 'UTC' });
+  const first = await context(browser);
   try {
-    await blockExternalRequests(first);
     const page = await first.newPage();
     await page.goto('/auth/signup');
     await page.getByRole('textbox', { name: 'Username' }).fill('E2E user');
@@ -50,9 +50,8 @@ test('progress survives a fresh login and browser context', async ({
     await first.close();
   }
 
-  const fresh = await browser.newContext({ timezoneId: 'UTC' });
+  const fresh = await context(browser);
   try {
-    await blockExternalRequests(fresh);
     const page = await fresh.newPage();
     await page.goto('/auth/login');
     await page.getByRole('textbox', { name: 'Email' }).fill(email);
@@ -75,14 +74,3 @@ test('progress survives a fresh login and browser context', async ({
     await fresh.close();
   }
 });
-
-async function blockExternalRequests(
-  context: import('@playwright/test').BrowserContext,
-) {
-  await context.route('**/*', (route) => {
-    const url = new URL(route.request().url());
-    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1')
-      return route.continue();
-    return route.abort();
-  });
-}

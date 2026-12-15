@@ -1,12 +1,19 @@
 import { and, eq } from 'drizzle-orm';
 import type { DbTransaction } from '@/db';
-import { goals, habitLogs, habits, telegramLinks } from '@/db/schema';
-import { createHabitLog } from '@/modules/habit_logs/create-habit-log';
-import { hashLinkToken, redeemLink, revokeLink } from './telegram.store';
+import { goals, habitLogs, habits } from '@/db/schema';
+import type { TelegramMessage } from './telegram.bot';
+import { habitPicker, isLevel, logHabit } from './telegram.picker';
+import {
+  getTelegramLink,
+  hashLinkToken,
+  redeemLink,
+  revokeLink,
+} from './telegram.store';
 
 const HELP = [
   'To connect this chat, open your Pravah profile and select Connect Telegram.',
   '/habits — list active habits and their goal levels',
+  '/log — choose a habit and goal level, then press Save',
   '/log <habit-id> <A|B|C> — log a goal level',
   '/status — see logged habits for today (UTC)',
   '/unlink — disconnect this chat',
@@ -44,7 +51,7 @@ export async function handleCommand(
   sender: string,
   messageDate: number,
   canLink: boolean,
-): Promise<string[]> {
+): Promise<(string | TelegramMessage)[]> {
   const [first, second] = command.args;
   const count = command.args.length;
 
@@ -76,10 +83,7 @@ export async function handleCommand(
     return [`Usage: ${command.name}`];
   }
 
-  const [link] = await tx
-    .select()
-    .from(telegramLinks)
-    .where(eq(telegramLinks.telegramUserId, sender));
+  const link = await getTelegramLink(tx, sender);
   if (!link) return ['Connect this chat in your Pravah profile first.'];
   // Telegram timestamps cannot establish the ordering of two events in the same second.
   if (messageDate <= link.createdAt)
@@ -97,39 +101,16 @@ export async function handleCommand(
       await revokeLink(tx, link.userId);
       return ['Pravah disconnected.'];
     case '/log': {
+      if (count === 0) return [await habitPicker(tx, link)];
       const habitId = Number(first);
       if (
         count !== 2 ||
         !/^[1-9]\d*$/.test(first) ||
         !Number.isSafeInteger(habitId) ||
-        (second !== 'A' && second !== 'B' && second !== 'C')
+        !isLevel(second)
       )
-        return ['Usage: /log <habit-id> <A|B|C>'];
-      const result = await createHabitLog(tx, {
-        userId: link.userId,
-        habitId,
-        goalLevel: second,
-        date,
-        activeOnly: true,
-      });
-      switch (result.status) {
-        case 'created':
-          return [
-            `Logged habit #${habitId} at level ${result.log.goalLevel} for ${date} UTC.`,
-          ];
-        case 'duplicate':
-          return [
-            `Habit #${habitId} was already logged at level ${result.log.goalLevel} for ${date} UTC.`,
-          ];
-        case 'unconfigured':
-          return [
-            `Level ${second} is not configured for habit #${habitId} (${date} UTC). Send /habits to see its levels.`,
-          ];
-        default:
-          return [
-            `Active habit not found (${date} UTC). Send /habits to see your habits.`,
-          ];
-      }
+        return ['Usage: /log or /log <habit-id> <A|B|C>'];
+      return [await logHabit(tx, link.userId, habitId, second, date)];
     }
   }
 }

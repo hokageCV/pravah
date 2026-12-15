@@ -2,10 +2,17 @@ import { timingSafeEqual } from 'node:crypto';
 import type { Context } from 'hono';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { z } from 'zod';
-import { createDb } from '@/db';
+import { createDb, type DbTransaction } from '@/db';
 import { telegramUpdates } from '@/db/schema';
+import type { EnvType } from '@/env';
 import type { AppBindings } from '@/lib/types';
+import {
+  type CallbackReply,
+  sendCallbackReply,
+  sendReplies,
+} from './telegram.bot';
 import { handleCommand, parseCommand } from './telegram.commands';
+import { handlePickerCallback, parsePickerData } from './telegram.picker';
 import {
   getLinkStatus,
   issueLink,
@@ -16,19 +23,41 @@ import {
   UPDATE_RETENTION_SECONDS,
 } from './telegram.store';
 
-const updateSchema = z.object({
-  update_id: z.number().int().positive().safe(),
+const positiveInteger = z.number().int().positive().safe();
+const person = z.object({ id: positiveInteger, is_bot: z.literal(false) });
+const privateChat = z.object({
+  id: positiveInteger,
+  type: z.literal('private'),
+});
+const messageUpdateSchema = z.object({
+  update_id: positiveInteger,
   message: z.object({
-    date: z.number().int().positive().safe(),
-    from: z.object({
-      id: z.number().int().positive().safe(),
-      is_bot: z.literal(false),
-    }),
-    chat: z.object({
-      id: z.number().int().positive().safe(),
-      type: z.literal('private'),
-    }),
+    date: positiveInteger,
+    from: person,
+    chat: privateChat,
     text: z.string(),
+  }),
+});
+
+const callbackUpdateSchema = z.object({
+  update_id: positiveInteger,
+  callback_query: z.object({
+    id: z.string().min(1).max(256),
+    from: person,
+    data: z.string().optional(),
+    inline_message_id: z.never().optional(),
+    message: z.object({
+      message_id: positiveInteger,
+      date: positiveInteger,
+      chat: privateChat,
+      reply_markup: z
+        .object({
+          inline_keyboard: z.array(
+            z.array(z.object({ callback_data: z.string().optional() })),
+          ),
+        })
+        .optional(),
+    }),
   }),
 });
 
@@ -45,36 +74,83 @@ function validSecret(
   );
 }
 
-async function sendReplies(token: string, chatId: number, replies: string[]) {
-  const signal = AbortSignal.timeout(5_000);
+async function processUpdate<Result>(
+  env: EnvType,
+  updateId: number,
+  rate: { key: string; limit: number; limitedReply?: Result },
+  handle: (tx: DbTransaction, now: number) => Promise<Result>,
+): Promise<Result | undefined> {
+  const db = createDb(env);
   try {
-    for (const text of replies) {
-      const response = await fetch(
-        `https://api.telegram.org/bot${token}/sendMessage`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          redirect: 'manual',
-          signal,
-          body: JSON.stringify({
-            chat_id: chatId,
-            text,
-            link_preview_options: { is_disabled: true },
-          }),
-        },
-      );
-      await response.body?.cancel();
-      if (!response.ok) {
-        console.warn('Telegram reply rejected', { status: response.status });
-        break;
-      }
-    }
-  } catch {
-    // Fetch errors can include the Bot API URL, which contains the bot token.
-    console.warn('Telegram reply transport failure', {
-      timedOut: signal.aborted,
+    return await db.transaction(async (tx) => {
+      const [claim] = await tx
+        .insert(telegramUpdates)
+        .values({ updateId, processedAt: nowInSeconds() })
+        .onConflictDoNothing()
+        .returning({ updateId: telegramUpdates.updateId });
+      if (!claim) return;
+
+      const now = nowInSeconds();
+      if (!(await takeRateLimit(tx, rate.key, now, rate.limit)))
+        return rate.limitedReply;
+      return handle(tx, now);
     });
+  } finally {
+    db.$client.close();
   }
+}
+
+async function callbackWebhook(
+  c: Context<AppBindings>,
+  token: string,
+  {
+    update_id: updateId,
+    callback_query: query,
+  }: z.infer<typeof callbackUpdateSchema>,
+) {
+  const { message } = query;
+  if (query.from.id !== message.chat.id)
+    return c.body(null, HttpStatusCodes.OK);
+
+  let reply: CallbackReply | undefined;
+  const data = parsePickerData(query.data);
+  // A custom client can submit data for a button no longer on this message.
+  const hasButton = message.reply_markup?.inline_keyboard.some((row) =>
+    row.some((button) => button.callback_data === query.data),
+  );
+  if (!data || !hasButton) {
+    reply = {
+      notice: 'This button is no longer available. Send /log to start again.',
+    };
+  } else {
+    try {
+      const sender = String(query.from.id);
+      reply = await processUpdate(
+        c.env,
+        updateId,
+        {
+          key: `callback:${sender}`,
+          limit: 30,
+          limitedReply: {
+            notice: 'Too many Telegram actions. Try again in a minute.',
+          },
+        },
+        (tx, now) => handlePickerCallback(tx, sender, message.date, now, data),
+      );
+    } catch {
+      console.warn('Telegram update transaction failed');
+      return c.body(null, HttpStatusCodes.SERVICE_UNAVAILABLE);
+    }
+  }
+
+  await sendCallbackReply(
+    token,
+    query.id,
+    message.chat.id,
+    message.message_id,
+    reply,
+  );
+  return c.body(null, HttpStatusCodes.OK);
 }
 
 export async function webhook(c: Context<AppBindings>) {
@@ -83,7 +159,11 @@ export async function webhook(c: Context<AppBindings>) {
     return c.body(null, HttpStatusCodes.FORBIDDEN);
   if (!token) return c.body(null, HttpStatusCodes.SERVICE_UNAVAILABLE);
 
-  const parsed = updateSchema.safeParse(await c.req.json().catch(() => null));
+  const update = await c.req.json().catch(() => null);
+  const callback = callbackUpdateSchema.safeParse(update);
+  if (callback.success) return callbackWebhook(c, token, callback.data);
+
+  const parsed = messageUpdateSchema.safeParse(update);
   if (!parsed.success) return c.body(null, HttpStatusCodes.OK);
 
   const { update_id: updateId, message } = parsed.data;
@@ -94,38 +174,25 @@ export async function webhook(c: Context<AppBindings>) {
   if (!command) return c.body(null, HttpStatusCodes.OK);
 
   const sender = String(message.from.id);
-  let replies: string[];
   try {
-    const db = createDb(c.env);
-    try {
-      replies = await db.transaction(async (tx) => {
-        const [claim] = await tx
-          .insert(telegramUpdates)
-          .values({ updateId, processedAt: now })
-          .onConflictDoNothing()
-          .returning({ updateId: telegramUpdates.updateId });
-        if (
-          !claim ||
-          !(await takeRateLimit(tx, `sender:${sender}`, nowInSeconds(), 12))
-        )
-          return [];
-
-        return handleCommand(
+    const replies = await processUpdate(
+      c.env,
+      updateId,
+      { key: `sender:${sender}`, limit: 12 },
+      (tx) =>
+        handleCommand(
           tx,
           command,
           sender,
           message.date,
           linkingAvailable(c.env),
-        );
-      });
-    } finally {
-      db.$client.close();
-    }
+        ),
+    );
+    if (replies?.length) await sendReplies(token, message.chat.id, replies);
   } catch {
     console.warn('Telegram update transaction failed');
     return c.body(null, HttpStatusCodes.SERVICE_UNAVAILABLE);
   }
-  if (replies.length) await sendReplies(token, message.chat.id, replies);
   return c.body(null, HttpStatusCodes.OK);
 }
 

@@ -65,6 +65,17 @@ export async function takeRateLimit(
   return Boolean(updated);
 }
 
+export async function getTelegramLink(tx: DbTransaction, sender: string) {
+  const [link] = await tx
+    .select({
+      userId: telegramLinks.userId,
+      createdAt: telegramLinks.createdAt,
+    })
+    .from(telegramLinks)
+    .where(eq(telegramLinks.telegramUserId, sender));
+  return link;
+}
+
 export async function getLinkStatus(env: EnvType, userId: number) {
   const db = createDb(env);
   try {

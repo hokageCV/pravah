@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useSound } from 'react-sounds';
 import type { GoalLevel, Habit } from '../../types';
@@ -165,7 +166,16 @@ export function LogModal({
             </button>
           )}
           {goals.data?.length === 0 && (
-            <p className='text-sm'>Set a goal before logging progress.</p>
+            <p className='text-sm'>
+              <Link
+                to='/goals/create'
+                search={{ habitId: habit.id }}
+                className='font-semibold underline'
+              >
+                Set a goal
+              </Link>{' '}
+              before logging progress.
+            </p>
           )}
         </fieldset>
         {save.error && (

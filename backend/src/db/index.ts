@@ -1,5 +1,5 @@
-import type { EnvType } from '@/env';
 import { drizzle } from 'drizzle-orm/libsql';
+import type { EnvType } from '@/env';
 
 import * as schema from './schema';
 
@@ -11,8 +11,11 @@ export function createDb(env: EnvType) {
     },
     casing: 'snake_case',
     schema,
-    logger: true,
   });
 
   return db;
 }
+
+export type DbTransaction = Parameters<
+  Parameters<ReturnType<typeof createDb>['transaction']>[0]
+>[0];

@@ -4,6 +4,9 @@ compatibility_date = "2024-10-19"
 compatibility_flags = [ "nodejs_compat" ]
 keep_vars = true
 
+[triggers]
+crons = ["17 3 * * *"]
+
 [vars]
 JWT_SECRET = ''
 APIKEY = ''
@@ -15,6 +18,8 @@ DATABASE_URL = ''
 DATABASE_AUTH_TOKEN = ''
 FRONTEND_URLS = ''
 BREVO_FROM_EMAIL = ''
+# TELEGRAM_BOT_USERNAME = 'PravahExampleBot'
+# TELEGRAM_LINKING_ENABLED = 'true'
 
 [env.dev.vars]
 JWT_SECRET = ''

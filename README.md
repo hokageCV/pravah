@@ -19,7 +19,5 @@ Measure habit progress in effortlessly.
 
 ## Development
 
-- wrangler.toml is for configuring application in at build time
-- .env is for drizzle
-
+- See [backend configuration](AGENTS.md#backend-configuration) for Wrangler, local environment files, and Cloudflare secrets.
 - Deploy backend: `pnpm run deploy`

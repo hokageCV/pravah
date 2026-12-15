@@ -1,4 +1,4 @@
-import { z, type ZodError } from 'zod';
+import { type ZodError, z } from 'zod';
 
 const envSchema = z.object({
   DATABASE_URL: z
@@ -33,6 +33,19 @@ const envSchema = z.object({
   APP_ENV: z.enum(['production', 'development']),
   DB_SEEDING: z.string(),
   DB_MIGRATING: z.string(),
+  TELEGRAM_BOT_TOKEN: z
+    .string()
+    .regex(/^\d+:[A-Za-z0-9_-]+$/)
+    .optional(),
+  TELEGRAM_WEBHOOK_SECRET: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,256}$/)
+    .optional(),
+  TELEGRAM_BOT_USERNAME: z
+    .string()
+    .regex(/^[A-Za-z0-9_]{5,32}$/)
+    .optional(),
+  TELEGRAM_LINKING_ENABLED: z.enum(['true', 'false']).optional(),
 });
 
 export function validateEnv(env: Record<string, unknown>): EnvType {

@@ -2,6 +2,7 @@ import { DateTime } from 'luxon';
 import { capitalize } from '../../utils/text';
 import { useAuthStore } from '../auth/auth.store';
 import { NotificationToggle } from './notification-toggle';
+import { TelegramSettings } from './telegram-settings';
 
 export function ProfilePage() {
   let user = useAuthStore((state) => state.user);
@@ -47,7 +48,8 @@ export function ProfilePage() {
         </dl>
       </section>
 
-      <div className='mt-3'>
+      <div className='mt-3 space-y-3'>
+        {user && <TelegramSettings key={user.id} userId={user.id} />}
         <NotificationToggle />
       </div>
     </main>

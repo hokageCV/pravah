@@ -14,7 +14,7 @@ const { createClient } = requireBackend('@libsql/client') as {
 };
 
 /** Change only a fixture in the database owned by the E2E runner. */
-export async function backdateHabit(
+export async function seedInactiveHabit(
   id: number,
   createdAt: string,
 ): Promise<void> {
@@ -28,7 +28,7 @@ export async function backdateHabit(
   });
   try {
     const result = await db.execute({
-      sql: 'UPDATE habits SET created_at = ? WHERE id = ?',
+      sql: 'UPDATE habits SET created_at = ?, is_active = 0 WHERE id = ?',
       args: [createdAt, id],
     });
     if (result.rowsAffected !== 1)

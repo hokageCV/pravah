@@ -1,9 +1,10 @@
+import { Hono } from 'hono';
+import { except } from 'hono/combine';
+import { notFound, serveEmojiFavicon } from 'stoker/middlewares';
 import type { AppBindings } from '@/lib/types';
 import handleCors from '@/middlewares/cors';
 import pinoLogger from '@/middlewares/logger';
 import ValidateEnv from '@/middlewares/validate-env';
-import { Hono } from 'hono';
-import { notFound, serveEmojiFavicon } from 'stoker/middlewares';
 
 export default function createApp() {
   const app = new Hono<AppBindings>({ strict: false });
@@ -12,7 +13,7 @@ export default function createApp() {
   app.use('*', handleCors);
 
   app.use(serveEmojiFavicon('🍀'));
-  app.use(pinoLogger);
+  app.use(except('/telegram/*', pinoLogger));
 
   app.notFound(notFound);
 

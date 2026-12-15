@@ -230,3 +230,43 @@ export const insertGroupHabitSchema = createInsertSchema(groupHabits)
 export const patchGroupHabitSchema = insertGroupHabitSchema.partial();
 
 // ===========================================================
+
+export const telegramLinks = sqliteTable('telegram_links', {
+  userId: integer()
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  telegramUserId: text().notNull().unique(),
+  createdAt: integer().notNull(),
+});
+
+export const telegramLinkTokens = sqliteTable(
+  'telegram_link_tokens',
+  {
+    userId: integer()
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text().notNull().unique(),
+    expiresAt: integer().notNull(),
+    createdAt: integer().notNull(),
+  },
+  (table) => [index('telegram_link_tokens_expiry_idx').on(table.expiresAt)],
+);
+
+export const telegramUpdates = sqliteTable(
+  'telegram_updates',
+  {
+    updateId: integer().primaryKey(),
+    processedAt: integer().notNull(),
+  },
+  (table) => [index('telegram_updates_processed_idx').on(table.processedAt)],
+);
+
+export const telegramRateLimits = sqliteTable(
+  'telegram_rate_limits',
+  {
+    key: text().primaryKey(),
+    windowStart: integer().notNull(),
+    count: integer().notNull(),
+  },
+  (table) => [index('telegram_rate_limits_window_idx').on(table.windowStart)],
+);

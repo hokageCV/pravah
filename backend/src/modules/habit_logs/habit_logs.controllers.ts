@@ -1,3 +1,6 @@
+import { and, eq, gte, inArray, lte } from 'drizzle-orm';
+import type { Context } from 'hono';
+import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { createDb } from '@/db';
 import {
   groupHabits,
@@ -6,15 +9,11 @@ import {
   insertHabitLogSchema,
   patchHabitLogSchema,
 } from '@/db/schema';
-import { parseConstraint } from '@/utils/error';
-import { and, eq, gte, inArray, lte } from 'drizzle-orm';
-import type { Context } from 'hono';
-import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { calculateStreaks } from './calculate_streak';
+import { createHabitLog } from './create-habit-log';
 
 export async function create(c: Context) {
   let body = await c.req.json();
-  let db = createDb(c.env);
 
   let parseResult = insertHabitLogSchema.safeParse(body);
   if (!parseResult.success) {
@@ -30,49 +29,50 @@ export async function create(c: Context) {
 
   let userId = c.get('currentUser').id;
   let { habitId, goalLevel, date } = parseResult.data;
+  const db = createDb(c.env);
 
   try {
-    let [habit] = await db
-      .select()
-      .from(habits)
-      .where(eq(habits.id, habitId))
-      .limit(1);
-    if (!habit)
-      return c.json({ error: 'Habit not found' }, HttpStatusCodes.NOT_FOUND);
-    if (habit.userId !== userId)
-      return c.json(
-        { error: 'You do not have access to this habit' },
-        HttpStatusCodes.FORBIDDEN,
-      );
-
-    let [newHabitLog] = await db
-      .insert(habitLogs)
-      .values({
-        habitId,
-        goalLevel,
-        ...(date && { date }), // Only include date if provided
-      })
-      .returning();
-
-    return c.json({ data: newHabitLog }, HttpStatusCodes.CREATED);
+    let result = await db.transaction((tx) =>
+      createHabitLog(tx, { userId, habitId, goalLevel, date }),
+    );
+    switch (result.status) {
+      case 'created':
+        return c.json({ data: result.log }, HttpStatusCodes.CREATED);
+      case 'duplicate': {
+        const when =
+          result.log.date === new Date().toISOString().slice(0, 10)
+            ? 'today'
+            : result.log.date;
+        return c.json(
+          {
+            error: `You have already logged this habit for ${when}. Recorded level: ${result.log.goalLevel}.`,
+          },
+          HttpStatusCodes.CONFLICT,
+        );
+      }
+      case 'not-found':
+        return c.json({ error: 'Habit not found' }, HttpStatusCodes.NOT_FOUND);
+      case 'forbidden':
+        return c.json(
+          { error: 'You do not have access to this habit' },
+          HttpStatusCodes.FORBIDDEN,
+        );
+      case 'unconfigured':
+        return c.json(
+          { error: 'Set this goal level for the habit before logging it.' },
+          HttpStatusCodes.UNPROCESSABLE_ENTITY,
+        );
+    }
   } catch (error) {
-    if (!(error instanceof Error))
-      return c.json(
-        { error: 'An unknown error occurred.' },
-        HttpStatusCodes.INTERNAL_SERVER_ERROR,
-      );
-
-    let constraint = parseConstraint(error);
-    if (constraint?.type === 'unique')
-      return c.json(
-        { error: 'You have already logged this habit for today.' },
-        HttpStatusCodes.CONFLICT,
-      );
-
     return c.json(
-      { error: error.message },
+      {
+        error:
+          error instanceof Error ? error.message : 'An unknown error occurred.',
+      },
       HttpStatusCodes.INTERNAL_SERVER_ERROR,
     );
+  } finally {
+    db.$client.close();
   }
 }
 

@@ -15,6 +15,13 @@
       "when": 1749895582856,
       "tag": "0001_fantastic_gravity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797339540519,
+      "tag": "0002_telegram",
+      "breakpoints": true
     }
   ]
 }

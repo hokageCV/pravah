@@ -1,13 +1,12 @@
+import * as Sentry from '@sentry/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RouterProvider, createRouter } from '@tanstack/react-router';
+import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { PostHogProvider } from 'posthog-js/react';
 import { StrictMode } from 'react';
 import ReactDOM from 'react-dom/client';
-import { routeTree } from './routeTree.gen';
-
-import * as Sentry from '@sentry/react';
 import { PathNotFound } from './components/path-not-found';
 import { useNotificationStore } from './components/profile/notification-prefs.store';
+import { routeTree } from './routeTree.gen';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
@@ -19,7 +18,9 @@ if ('serviceWorker' in navigator) {
       const prefs = useNotificationStore.getState().prefs;
       if (prefs.enabled) {
         const sync = await navigator.storage.getDirectory();
-        const fileHandle = await sync.getFileHandle('notification-prefs.json', { create: true });
+        const fileHandle = await sync.getFileHandle('notification-prefs.json', {
+          create: true,
+        });
         const writable = await fileHandle.createWritable();
         await writable.write(JSON.stringify(prefs));
         await writable.close();
@@ -33,10 +34,22 @@ if ('serviceWorker' in navigator) {
 Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
   sendDefaultPii: true,
+  beforeBreadcrumb(breadcrumb) {
+    const url = breadcrumb.data?.url;
+    if (typeof url === 'string' && /\/telegram\/link\/?(?:[?#]|$)/.test(url)) {
+      return null;
+    }
+    return breadcrumb;
+  },
 });
 
 const postHogOptions = {
   api_host: import.meta.env.VITE_PUBLIC_POSTHOG_HOST,
+  session_recording: {
+    // The Telegram settings API returns a short-lived credential in its response.
+    recordBody: false,
+    recordHeaders: false,
+  },
 };
 
 const queryClient = new QueryClient();

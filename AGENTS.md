@@ -8,7 +8,13 @@
 ## Commands
 
 **Frontend:** `pnpm dev` (port 3001), `pnpm build`, `pnpm lint`, `pnpm format`, `pnpm typecheck`
-**Backend:** `pnpm dev` (wrangler), `pnpm deploy`, `pnpm lint`, `pnpm format`
+**Backend:** `pnpm dev` (wrangler), `pnpm run deploy`, `pnpm lint`, `pnpm format`
+
+## Backend configuration
+
+- `backend/wrangler.toml` configures the Worker: its entry point, compatibility flags, cron triggers, and non-secret runtime variables under `[vars]` (`[env.dev.vars]` for `pnpm dev`). This file is gitignored; `backend/wrangler.toml.example` is the tracked template. Updating the local file does not change a Git-triggered deployment.
+- `backend/.env` is for local Node tooling such as Drizzle. Load or export its values before running the CLI: `drizzle.config.ts` reads `process.env` through `src/env-runtime.ts`. A local `.env` is not uploaded to Cloudflare.
+- For local Worker secrets, use the gitignored `backend/.dev.vars`. Plain `pnpm run deploy` keeps existing Cloudflare secrets and does not upload local secret files. To add secrets from the CLI, run `pnpm exec wrangler secret put NAME` or deploy with `pnpm run deploy --secrets-file <private-file>` from `backend/`. Use `pnpm run deploy` explicitly to select the project script rather than pnpm's built-in `deploy` command. Pass a file containing only the intended Worker secrets and keep it out of Git. You can also set variables and secrets in the Cloudflare dashboard.
 
 ## Conventions
 

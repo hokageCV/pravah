@@ -27,10 +27,11 @@ test('progress survives a fresh login and browser context', async ({
     await page.getByRole('link', { name: '+ Create Habit' }).click();
     await page.getByRole('textbox', { name: 'Name' }).fill(habit);
     await page.getByRole('button', { name: 'Save Habit' }).click();
-    await page.getByRole('link', { name: habit }).click();
-    await expect(page.getByRole('heading', { name: habit })).toBeVisible();
-
-    await page.getByRole('link', { name: 'Set first goal' }).click();
+    await page.getByRole('button', { name: 'Add Progress' }).click();
+    await page
+      .getByRole('dialog', { name: habit })
+      .getByRole('link', { name: 'Set a goal' })
+      .click();
     await page.getByRole('combobox', { name: 'Value' }).selectOption('A');
     await page
       .getByRole('textbox', { name: 'Description' })

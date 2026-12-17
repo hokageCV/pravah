@@ -2,10 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { DriveStep } from 'driver.js';
 import { useEffect } from 'react';
-import type { Habit } from '../../types';
 import { capitalize } from '../../utils/text';
 import { useAuthStore } from '../auth/auth.store';
-import { fetchGoals } from '../goals/goals.api';
 import { CreateLog } from '../logs/create-log';
 import { fetchWeeklyLogs } from '../logs/log.api';
 import { WeeklyMiniGrid } from '../logs/weekly-mini-grid';
@@ -34,37 +32,6 @@ const populatedHabitSteps: DriveStep[] = [
     },
   },
 ];
-
-function HabitAction({ habit }: { habit: Habit }) {
-  const goals = useQuery({
-    queryKey: ['goals', habit.id],
-    queryFn: () => fetchGoals(habit.id),
-    staleTime: 5 * 60 * 1000,
-  });
-  if (!goals.data) {
-    return goals.isError ? (
-      <button
-        type='button'
-        className={secondaryAction}
-        onClick={() => goals.refetch()}
-      >
-        Retry goals
-      </button>
-    ) : (
-      <span className='text-sm text-c-text-muted'>Loading goals…</span>
-    );
-  }
-  if (goals.data.length) return <CreateLog habit={habit} />;
-  return (
-    <Link
-      to='/goals/create'
-      search={{ habitId: habit.id }}
-      className={secondaryAction}
-    >
-      Set goal
-    </Link>
-  );
-}
 
 export function HabitList() {
   let habits = useHabitStore((state) => state.habits);
@@ -220,7 +187,7 @@ export function HabitList() {
                       ✓ Logged today
                     </span>
                   ) : (
-                    <HabitAction habit={habit} />
+                    <CreateLog habit={habit} />
                   )}
                 </div>
               </li>

@@ -17,7 +17,6 @@ combination or every backend endpoint in isolation.
 | Groups | Three members (owner + two members), cross-user progress, remove shared habit, delete group | `group-lifecycle.spec.ts` |
 | Profile | Account details | `profile.spec.ts` |
 | Appearance | Dark/light toggle | `profile.spec.ts` |
-| Notifications/PWA | Reminder time preference persists | `profile.spec.ts` when browser support exists; permission prompt, background periodic sync, installation, offline behavior need browser/device-specific testing |
 | Info routes | About, anonymous welcome | `profile.spec.ts`; share/clipboard and unknown-route fallback not yet covered |
 
 The tests use real API calls only to arrange unrelated prerequisites. They do

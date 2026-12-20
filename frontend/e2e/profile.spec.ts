@@ -20,13 +20,7 @@ test('profile, appearance and information routes', async ({
     );
     await expect(
       page.getByRole('heading', { name: 'Notifications' }),
-    ).toBeVisible();
-    if (await page.getByLabel('Daily reminder time').isVisible()) {
-      await page.getByLabel('Daily reminder time').fill('09:30');
-      await expect(page.getByText('Current: 9:30 AM')).toBeVisible();
-      await page.reload();
-      await expect(page.getByLabel('Daily reminder time')).toHaveValue('09:30');
-    }
+    ).toHaveCount(0);
     await page.getByRole('button', { name: 'Switch to dark mode' }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
     await page.reload();
@@ -77,6 +71,15 @@ test('save and disable Telegram reminders in the profile', async ({
     await login(page, user.email, user.password);
     await page.goto('/profile');
     const telegram = page.getByRole('region', { name: 'Telegram' });
+    await expect(
+      telegram.getByText('Connected', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText('Notifications', { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByText('Daily reminders', { exact: true }),
+    ).toHaveCount(0);
     const enabled = telegram.getByRole('checkbox', {
       name: 'Enable daily reminder',
     });

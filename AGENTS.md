@@ -10,6 +10,12 @@
 **Frontend:** `pnpm dev` (port 3001), `pnpm build`, `pnpm lint`, `pnpm format`, `pnpm typecheck`
 **Backend:** `pnpm dev` (wrangler), `pnpm run deploy`, `pnpm lint`, `pnpm format`
 
+## Deployment
+
+- **Database:** If the release needs a schema change, verify the production database URL and credentials before running `pnpm exec drizzle-kit migrate` from `backend/`. The local `.env` may target development. Apply backward-compatible migrations before deploying code that depends on them.
+- **Backend:** From `backend/`, run `pnpm run deploy` to deploy the Cloudflare Worker. Use `run` because `pnpm deploy` invokes a built-in pnpm command. Check the production settings in `wrangler.toml` first and verify the Worker version and cron triggers in the deploy output.
+- **Frontend:** Push to `main` (`git push origin main`) to trigger automatic deployment. For changes that depend on a new API, deploy the backend first. Verify the live app after the frontend build finishes.
+
 ## Backend configuration
 
 - `backend/wrangler.toml` configures the Worker: its entry point, compatibility flags, cron triggers, and non-secret runtime variables under `[vars]` (`[env.dev.vars]` for `pnpm dev`). This file is gitignored; `backend/wrangler.toml.example` is the tracked template. Updating the local file does not change a Git-triggered deployment.

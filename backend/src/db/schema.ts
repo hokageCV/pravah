@@ -237,6 +237,9 @@ export const telegramLinks = sqliteTable('telegram_links', {
     .references(() => users.id, { onDelete: 'cascade' }),
   telegramUserId: text().notNull().unique(),
   createdAt: integer().notNull(),
+  reminderTime: text(),
+  reminderTimeZone: text().notNull().default('UTC'),
+  lastReminderDate: text(),
 });
 
 export const telegramLinkTokens = sqliteTable(

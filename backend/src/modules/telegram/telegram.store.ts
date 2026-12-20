@@ -81,9 +81,9 @@ export async function getLinkStatus(env: EnvType, userId: number) {
   try {
     const [status] = await db
       .select({
-        linked: sql<number>`exists (
-          select 1 from ${telegramLinks} where ${telegramLinks.userId} = ${userId}
-        )`,
+        linkedUserId: telegramLinks.userId,
+        reminderTime: telegramLinks.reminderTime,
+        reminderTimeZone: telegramLinks.reminderTimeZone,
         pending: sql<number>`exists (
           select 1 from ${telegramLinkTokens}
           where ${telegramLinkTokens.userId} = ${userId}
@@ -91,11 +91,16 @@ export async function getLinkStatus(env: EnvType, userId: number) {
         )`,
       })
       .from(users)
+      .leftJoin(telegramLinks, eq(users.id, telegramLinks.userId))
       .where(eq(users.id, userId));
     return {
-      linked: Boolean(status?.linked),
+      linked: Boolean(status?.linkedUserId),
       pending: Boolean(status?.pending),
       available: linkingAvailable(env),
+      reminder:
+        status?.reminderTime && status.reminderTimeZone
+          ? { time: status.reminderTime, timeZone: status.reminderTimeZone }
+          : null,
     };
   } finally {
     db.$client.close();

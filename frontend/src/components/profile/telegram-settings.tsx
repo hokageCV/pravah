@@ -1,9 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
   createTelegramLink,
   deleteTelegramLink,
   fetchTelegramLink,
+  saveTelegramReminder,
+  type TelegramLinkStatus,
+  type TelegramReminder,
 } from './telegram.api';
 
 const buttonClass =
@@ -43,7 +46,9 @@ export function TelegramSettings({ userId }: { userId: number }) {
     };
   }, [refetch]);
 
-  async function changeLink(action: 'connect' | 'remove') {
+  async function changeSettings(
+    action: 'connect' | 'remove' | { reminder: TelegramReminder | null },
+  ) {
     if (update.current) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -74,18 +79,31 @@ export function TelegramSettings({ userId }: { userId: number }) {
         link.rel = 'noreferrer noopener';
         link.click();
         tab = null;
-      } else {
+      } else if (action === 'remove') {
         const nextStatus = await deleteTelegramLink(signal);
         if (signal.aborted) return;
         await queryClient.cancelQueries({ queryKey, exact: true });
         if (!signal.aborted) queryClient.setQueryData(queryKey, nextStatus);
+      } else {
+        await saveTelegramReminder(action.reminder, signal);
+        if (signal.aborted) return;
+        await queryClient.cancelQueries({ queryKey, exact: true });
+        if (!signal.aborted) {
+          queryClient.setQueryData<TelegramLinkStatus>(queryKey, (current) =>
+            current?.linked
+              ? { ...current, reminder: action.reminder }
+              : current,
+          );
+        }
       }
     } catch {
       if (!signal.aborted) {
         setActionError(
           action === 'connect'
             ? 'Could not open Telegram. Try again.'
-            : 'Could not update your Telegram connection. Try again.',
+            : action === 'remove'
+              ? 'Could not update your Telegram connection. Try again.'
+              : 'Could not save your Telegram reminder. Try again.',
         );
       }
     } finally {
@@ -119,7 +137,7 @@ export function TelegramSettings({ userId }: { userId: number }) {
         <div>
           <output className='block text-sm font-medium text-c-text'>
             {isUpdating
-              ? 'Updating connection…'
+              ? 'Updating Telegram settings…'
               : isError
                 ? 'Could not check connection'
                 : !status
@@ -153,7 +171,7 @@ export function TelegramSettings({ userId }: { userId: number }) {
           {status?.available && !status.linked && !isError && (
             <button
               type='button'
-              onClick={() => void changeLink('connect')}
+              onClick={() => void changeSettings('connect')}
               disabled={isUpdating}
               className={buttonClass}
             >
@@ -163,7 +181,7 @@ export function TelegramSettings({ userId }: { userId: number }) {
           {(status?.linked || status?.pending) && (
             <button
               type='button'
-              onClick={() => void changeLink('remove')}
+              onClick={() => void changeSettings('remove')}
               disabled={isUpdating}
               className={buttonClass}
             >
@@ -172,11 +190,93 @@ export function TelegramSettings({ userId }: { userId: number }) {
           )}
         </div>
       </div>
+      {status?.linked && (
+        <TelegramReminderForm
+          key={
+            status.reminder
+              ? `${status.reminder.timeZone}/${status.reminder.time}`
+              : 'off'
+          }
+          reminder={status.reminder}
+          disabled={isUpdating}
+          onSave={(reminder) => void changeSettings({ reminder })}
+        />
+      )}
       {actionError && (
         <p role='alert' className='text-sm text-c-primary'>
           {actionError}
         </p>
       )}
     </section>
+  );
+}
+
+function TelegramReminderForm({
+  reminder,
+  disabled,
+  onSave,
+}: {
+  reminder: TelegramReminder | null;
+  disabled: boolean;
+  onSave: (reminder: TelegramReminder | null) => void;
+}) {
+  const [enabled, setEnabled] = useState(reminder !== null);
+  const [time, setTime] = useState(reminder?.time ?? '20:00');
+  const timeZone =
+    reminder?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const changed =
+    enabled !== Boolean(reminder) || (enabled && time !== reminder?.time);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (changed && !disabled) onSave(enabled ? { time, timeZone } : null);
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <fieldset disabled={disabled} className='space-y-2.5'>
+        <legend className='text-sm font-semibold text-c-text'>
+          Daily habit reminder
+        </legend>
+        <p className='text-sm text-c-text-muted'>
+          Get a Telegram message if you still have habits to log for the UTC
+          day.
+        </p>
+        <div className='flex flex-wrap items-center gap-x-4 gap-y-2'>
+          <label className='inline-flex items-center gap-2 text-sm text-c-text'>
+            <input
+              type='checkbox'
+              checked={enabled}
+              onChange={(event) => setEnabled(event.target.checked)}
+            />
+            Enable daily reminder
+          </label>
+          <label className='inline-flex items-center gap-2 text-sm text-c-text'>
+            Reminder time
+            <input
+              type='time'
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
+              disabled={!enabled}
+              required={enabled}
+              aria-describedby='telegram-reminder-time-zone'
+              className={buttonClass}
+            />
+          </label>
+          <button type='submit' disabled={!changed} className={buttonClass}>
+            Save reminder
+          </button>
+        </div>
+        <p
+          id='telegram-reminder-time-zone'
+          className='text-xs text-c-text-muted'
+        >
+          Time zone: {timeZone}
+        </p>
+        <output className='block text-xs text-c-text-muted' aria-live='polite'>
+          {reminder ? `Saved for ${reminder.time} daily.` : 'Reminder is off.'}
+        </output>
+      </fieldset>
+    </form>
   );
 }

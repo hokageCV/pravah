@@ -5,6 +5,7 @@ import {
   connect,
   disconnect,
   linkStatus,
+  updateReminder,
   webhook,
 } from './telegram.controllers';
 
@@ -22,6 +23,7 @@ app.use(
 );
 app.get('/link', linkStatus);
 app.post('/link', connect);
+app.patch('/link', updateReminder);
 app.delete('/link', disconnect);
 
 export default app;

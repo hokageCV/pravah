@@ -13,11 +13,7 @@ const { createClient } = requireBackend('@libsql/client') as {
   };
 };
 
-/** Change only a fixture in the database owned by the E2E runner. */
-export async function seedInactiveHabit(
-  id: number,
-  createdAt: string,
-): Promise<void> {
+async function executeFixture(sql: string, args: (string | number)[]) {
   if (process.env.PRAVAH_E2E !== 'true') {
     throw new Error('Database fixtures require the disposable E2E runner');
   }
@@ -27,13 +23,30 @@ export async function seedInactiveHabit(
     authToken: 'local-e2e-token',
   });
   try {
-    const result = await db.execute({
-      sql: 'UPDATE habits SET created_at = ?, is_active = 0 WHERE id = ?',
-      args: [createdAt, id],
-    });
-    if (result.rowsAffected !== 1)
-      throw new Error(`Habit fixture ${id} not found`);
+    return await db.execute({ sql, args });
   } finally {
     db.close();
   }
+}
+
+export async function seedInactiveHabit(
+  id: number,
+  createdAt: string,
+): Promise<void> {
+  const result = await executeFixture(
+    'UPDATE habits SET created_at = ?, is_active = 0 WHERE id = ?',
+    [createdAt, id],
+  );
+  if (result.rowsAffected !== 1)
+    throw new Error(`Habit fixture ${id} not found`);
+}
+
+export async function seedTelegramLink(email: string): Promise<void> {
+  const result = await executeFixture(
+    `INSERT INTO telegram_links (user_id, telegram_user_id, created_at)
+     SELECT id, id, unixepoch() FROM users WHERE email = ?`,
+    [email],
+  );
+  if (result.rowsAffected !== 1)
+    throw new Error('Account for Telegram fixture not found');
 }

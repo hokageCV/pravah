@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { seedTelegramLink } from './fixtures';
 import { account, context, login } from './helpers';
 
 test('profile, appearance and information routes', async ({
@@ -48,6 +49,59 @@ test('profile, appearance and information routes', async ({
     } finally {
       await visitor.close();
     }
+  } finally {
+    await browserContext.close();
+  }
+});
+
+test('save and disable Telegram reminders in the profile', async ({
+  browser,
+  request,
+}) => {
+  const user = await account(request);
+  const endpoint = 'http://localhost:8787/telegram/link';
+  const headers = { Authorization: `Bearer ${user.token}` };
+  const valid = { reminder: { time: '09:37', timeZone: 'Asia/Kathmandu' } };
+  const unlinked = await request.patch(endpoint, { headers, data: valid });
+  expect(unlinked.status()).toBe(409);
+  await seedTelegramLink(user.email);
+  const invalid = await request.patch(endpoint, {
+    headers,
+    data: { reminder: { time: '09:37', timeZone: 'Unknown/Zone' } },
+  });
+  expect(invalid.status()).toBe(400);
+
+  const browserContext = await context(browser, 'Asia/Kathmandu');
+  try {
+    const page = await browserContext.newPage();
+    await login(page, user.email, user.password);
+    await page.goto('/profile');
+    const telegram = page.getByRole('region', { name: 'Telegram' });
+    const enabled = telegram.getByRole('checkbox', {
+      name: 'Enable daily reminder',
+    });
+    const time = telegram.getByLabel('Reminder time', { exact: true });
+    const save = telegram.getByRole('button', { name: 'Save reminder' });
+
+    await expect(enabled).not.toBeChecked();
+    await expect(time).toBeDisabled();
+    await expect(
+      telegram.getByText(/Time zone: Asia\/Kath?mandu/),
+    ).toBeVisible();
+    await enabled.check();
+    await time.fill('09:37');
+    await save.click();
+    await expect(telegram.getByText('Saved for 09:37 daily.')).toBeVisible();
+
+    await page.reload();
+    await expect(enabled).toBeChecked();
+    await expect(time).toHaveValue('09:37');
+    await enabled.uncheck();
+    await save.click();
+    await expect(telegram.getByText('Reminder is off.')).toBeVisible();
+    await page.reload();
+    await expect(enabled).not.toBeChecked();
+    await expect(time).toBeDisabled();
   } finally {
     await browserContext.close();
   }

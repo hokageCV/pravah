@@ -1,9 +1,10 @@
 import { timingSafeEqual } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import type { Context } from 'hono';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { z } from 'zod';
 import { createDb, type DbTransaction } from '@/db';
-import { telegramUpdates } from '@/db/schema';
+import { telegramLinks, telegramUpdates } from '@/db/schema';
 import type { EnvType } from '@/env';
 import type { AppBindings } from '@/lib/types';
 import {
@@ -209,6 +210,65 @@ export async function linkStatus(c: Context<AppBindings>) {
   }
 }
 
+const reminderSettingsSchema = z.object({
+  reminder: z
+    .object({
+      time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+      timeZone: z
+        .string()
+        .max(100)
+        .regex(/^[a-z]/i)
+        .refine((timeZone) => {
+          try {
+            new Intl.DateTimeFormat('en', { timeZone });
+            return true;
+          } catch {
+            return false;
+          }
+        }),
+    })
+    .nullable(),
+});
+
+export async function updateReminder(c: Context<AppBindings>) {
+  const parsed = reminderSettingsSchema.safeParse(
+    await c.req.json().catch(() => null),
+  );
+  if (!parsed.success)
+    return c.json(
+      { error: 'Choose a valid reminder time and time zone' },
+      HttpStatusCodes.BAD_REQUEST,
+    );
+
+  const { reminder } = parsed.data;
+  try {
+    const db = createDb(c.env);
+    try {
+      const [link] = await db
+        .update(telegramLinks)
+        .set({
+          reminderTime: reminder?.time ?? null,
+          reminderTimeZone: reminder?.timeZone ?? 'UTC',
+        })
+        .where(eq(telegramLinks.userId, c.get('currentUser').id))
+        .returning({ userId: telegramLinks.userId });
+      if (!link)
+        return c.json(
+          { error: 'Connect Telegram before setting a reminder' },
+          HttpStatusCodes.CONFLICT,
+        );
+      return c.json({ data: { reminder } });
+    } finally {
+      db.$client.close();
+    }
+  } catch {
+    return c.json(
+      { error: 'Could not update Telegram reminder' },
+      HttpStatusCodes.SERVICE_UNAVAILABLE,
+    );
+  }
+}
+
 export async function connect(c: Context<AppBindings>) {
   if (!linkingAvailable(c.env))
     return c.json(
@@ -254,6 +314,7 @@ export async function disconnect(c: Context<AppBindings>) {
         linked: false,
         pending: false,
         available: linkingAvailable(c.env),
+        reminder: null,
       },
     });
   } catch {

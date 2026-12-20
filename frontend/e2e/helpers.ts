@@ -36,8 +36,11 @@ export async function habit(
   return data as { id: number; name: string };
 }
 
-export async function context(browser: Browser): Promise<BrowserContext> {
-  const browserContext = await browser.newContext({ timezoneId: 'UTC' });
+export async function context(
+  browser: Browser,
+  timezoneId = 'UTC',
+): Promise<BrowserContext> {
+  const browserContext = await browser.newContext({ timezoneId });
   // These tests cover app flows, not the first-visit tours, which intercept clicks.
   await browserContext.addInitScript(() => {
     const getItem = Storage.prototype.getItem;

@@ -13,8 +13,8 @@ import { goals, habitLogs, habits, telegramLinks } from '@/db/schema';
 import type { EnvType } from '@/env';
 import { sendReplies } from './telegram.bot';
 
-export const REMINDER_CRON = '* * * * *';
-const DELIVERY_WINDOW_MS = 10 * 60_000;
+export const REMINDER_CRON = '30 * * * *';
+const DELIVERY_WINDOW_MS = 60 * 60_000;
 const MAX_ATTEMPTS_PER_RUN = 20;
 
 export async function sendDailyReminders(env: EnvType, now = new Date()) {
@@ -75,11 +75,13 @@ export async function sendDailyReminders(env: EnvType, now = new Date()) {
         schedules.set(link.reminderTimeZone, schedule);
       }
       const { local, cutoff } = schedule;
-      // The local window also catches wall-clock times skipped by a DST jump.
+      // A check just after midnight may cover yesterday's reminder.
+      const reminderDate =
+        link.reminderTime <= local.time ? local.date : cutoff.date;
       if (
-        local.time < link.reminderTime ||
-        (cutoff.date === local.date && cutoff.time >= link.reminderTime) ||
-        (link.lastReminderDate && link.lastReminderDate >= local.date)
+        (reminderDate === local.date && local.time < link.reminderTime) ||
+        (reminderDate === cutoff.date && cutoff.time >= link.reminderTime) ||
+        (link.lastReminderDate && link.lastReminderDate >= reminderDate)
       )
         continue;
 
@@ -87,7 +89,7 @@ export async function sendDailyReminders(env: EnvType, now = new Date()) {
       // Recheck settings and eligibility in case they changed during the run.
       const [claimed] = await db
         .update(telegramLinks)
-        .set({ lastReminderDate: local.date })
+        .set({ lastReminderDate: reminderDate })
         .where(
           and(
             eq(telegramLinks.userId, link.userId),
@@ -97,7 +99,7 @@ export async function sendDailyReminders(env: EnvType, now = new Date()) {
             eq(telegramLinks.reminderTimeZone, link.reminderTimeZone),
             or(
               isNull(telegramLinks.lastReminderDate),
-              lt(telegramLinks.lastReminderDate, local.date),
+              lt(telegramLinks.lastReminderDate, reminderDate),
             ),
             pendingHabit,
           ),

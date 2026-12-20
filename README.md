@@ -25,7 +25,9 @@ in the bot chat within five minutes.
 
 Once connected, use **Profile → Telegram → Daily habit reminder** to enable a
 reminder, choose a time, and save. The schedule uses the displayed time zone,
-which defaults to your device's time zone when you enable reminders. The bot
+which defaults to your device's time zone when you enable reminders. The Worker
+checks hourly at :30 UTC (on the hour in India). Delivery is at the first
+check at or after your chosen time. The bot
 only reminds you if an active habit with a goal still needs a log for the
 current UTC day. Turn reminders off in your profile; disconnecting also clears
 the schedule.

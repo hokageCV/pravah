@@ -11,7 +11,7 @@ export default {
   async scheduled(event: ScheduledController, env: EnvType) {
     if (event.cron === REMINDER_CRON) {
       try {
-        await sendDailyReminders(env);
+        await sendDailyReminders(env, new Date(event.scheduledTime));
       } catch {
         throw new Error('Telegram daily reminder job failed');
       }

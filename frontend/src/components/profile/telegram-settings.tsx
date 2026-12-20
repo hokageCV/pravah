@@ -240,7 +240,8 @@ function TelegramReminderForm({
         </legend>
         <p className='text-sm text-c-text-muted'>
           Get a Telegram message if you still have habits to log for the UTC
-          day.
+          day. Reminders are checked hourly and can arrive up to an hour after
+          your chosen time.
         </p>
         <div className='flex flex-wrap items-center gap-x-4 gap-y-2'>
           <label className='inline-flex items-center gap-2 text-sm text-c-text'>

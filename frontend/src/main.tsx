@@ -33,7 +33,7 @@ const postHogOptions = {
     // The Telegram settings API returns a short-lived credential in its response.
     recordBody: false,
     recordHeaders: false,
-    maskNetworkRequestFn: filterAgentRequest,
+    maskCapturedNetworkRequestFn: filterAgentRequest,
   },
 };
 

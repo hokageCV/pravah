@@ -3,8 +3,8 @@ export function isAgentUrl(url: unknown) {
   return typeof url === 'string' && /\/agent(?:[/?#]|$)/i.test(url);
 }
 
-export function filterAgentRequest<T extends { url: string }>(request: T) {
-  return isAgentUrl(request.url) ? null : request;
+export function filterAgentRequest<T extends { name: string }>(request: T) {
+  return isAgentUrl(request.name) ? null : request;
 }
 
 export function filterAgentBreadcrumb<

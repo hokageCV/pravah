@@ -15,10 +15,11 @@ test('Sentry and PostHog network filters drop agent traffic', () => {
     const request = { url, body: 'synthetic private question' };
     assert.equal(isAgentUrl(url), true);
     assert.equal(filterAgentBreadcrumb({ data: request }), null);
-    assert.equal(filterAgentRequest(request), null);
+    assert.equal(filterAgentRequest({ name: url, body: request.body }), null);
   }
   const other = { url: '/agents-directory' };
-  assert.equal(filterAgentRequest(other), other);
+  const network = { name: other.url };
+  assert.equal(filterAgentRequest(network), network);
   assert.deepEqual(filterAgentBreadcrumb({ data: other }), { data: other });
   assert.equal(
     filterAgentBreadcrumb({ data: { url: '/telegram/link' } }),

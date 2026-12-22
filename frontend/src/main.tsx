@@ -6,6 +6,11 @@ import { StrictMode } from 'react';
 import ReactDOM from 'react-dom/client';
 import { PathNotFound } from './components/path-not-found';
 import { routeTree } from './routeTree.gen';
+import {
+  filterAgentBreadcrumb,
+  filterAgentRequest,
+  isAgentUrl,
+} from './utils/agent-privacy';
 
 Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
@@ -16,12 +21,9 @@ Sentry.init({
     httpHeaders: false,
     cookies: false,
   },
-  beforeBreadcrumb(breadcrumb) {
-    const url = breadcrumb.data?.url;
-    if (typeof url === 'string' && /\/telegram\/link\/?(?:[?#]|$)/.test(url)) {
-      return null;
-    }
-    return breadcrumb;
+  beforeBreadcrumb: filterAgentBreadcrumb,
+  beforeSend(event) {
+    return isAgentUrl(event.request?.url) ? null : event;
   },
 });
 
@@ -31,6 +33,7 @@ const postHogOptions = {
     // The Telegram settings API returns a short-lived credential in its response.
     recordBody: false,
     recordHeaders: false,
+    maskNetworkRequestFn: filterAgentRequest,
   },
 };
 

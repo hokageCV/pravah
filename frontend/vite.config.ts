@@ -102,11 +102,6 @@ export default defineConfig({
       project: 'pravah',
       telemetry: false,
     }),
-    sentryVitePlugin({
-      org: 'chaitanyavaru',
-      project: 'pravah',
-      telemetry: false,
-    }),
   ],
 
   build: {

@@ -8,258 +8,110 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-// Import Routes
+import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
+import { Route as AboutRouteImport } from './routes/about'
+import { Route as InfoRouteImport } from './routes/info'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
+import { Route as AuthLoginRouteImport } from './routes/auth/login'
+import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-password'
+import { Route as AuthSignupRouteImport } from './routes/auth/signup'
+import { Route as GoalsCreateRouteImport } from './routes/goals/create'
+import { Route as GroupsIndexRouteImport } from './routes/groups/index'
+import { Route as GroupsCreateRouteImport } from './routes/groups/create'
+import { Route as HabitsCreateRouteImport } from './routes/habits/create'
+import { Route as GoalsGoalIdEditRouteImport } from './routes/goals/$goalId/edit'
+import { Route as GroupsGroupIdIndexRouteImport } from './routes/groups/$groupId/index'
+import { Route as HabitsHabitIdIndexRouteImport } from './routes/habits/$habitId/index'
+import { Route as HabitsHabitIdEditRouteImport } from './routes/habits/$habitId/edit'
+import { Route as HabitsHabitIdHistoryRouteImport } from './routes/habits/$habitId/history'
 
-import { Route as rootRoute } from './routes/__root'
-import { Route as ProfileImport } from './routes/profile'
-import { Route as InfoImport } from './routes/info'
-import { Route as AboutImport } from './routes/about'
-import { Route as IndexImport } from './routes/index'
-import { Route as GroupsIndexImport } from './routes/groups/index'
-import { Route as HabitsCreateImport } from './routes/habits/create'
-import { Route as GroupsCreateImport } from './routes/groups/create'
-import { Route as GoalsCreateImport } from './routes/goals/create'
-import { Route as AuthSignupImport } from './routes/auth/signup'
-import { Route as AuthResetPasswordImport } from './routes/auth/reset-password'
-import { Route as AuthLoginImport } from './routes/auth/login'
-import { Route as AuthForgotPasswordImport } from './routes/auth/forgot-password'
-import { Route as HabitsHabitIdIndexImport } from './routes/habits/$habitId/index'
-import { Route as GroupsGroupIdIndexImport } from './routes/groups/$groupId/index'
-import { Route as HabitsHabitIdHistoryImport } from './routes/habits/$habitId/history'
-import { Route as HabitsHabitIdEditImport } from './routes/habits/$habitId/edit'
-import { Route as GoalsGoalIdEditImport } from './routes/goals/$goalId/edit'
-
-// Create/Update Routes
-
-const ProfileRoute = ProfileImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => rootRoute,
-} as any)
-
-const InfoRoute = InfoImport.update({
-  id: '/info',
-  path: '/info',
-  getParentRoute: () => rootRoute,
-} as any)
-
-const AboutRoute = AboutImport.update({
-  id: '/about',
-  path: '/about',
-  getParentRoute: () => rootRoute,
-} as any)
-
-const IndexRoute = IndexImport.update({
+const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => rootRouteImport,
 } as any)
-
-const GroupsIndexRoute = GroupsIndexImport.update({
-  id: '/groups/',
-  path: '/groups/',
-  getParentRoute: () => rootRoute,
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => rootRouteImport,
 } as any)
-
-const HabitsCreateRoute = HabitsCreateImport.update({
-  id: '/habits/create',
-  path: '/habits/create',
-  getParentRoute: () => rootRoute,
+const InfoRoute = InfoRouteImport.update({
+  id: '/info',
+  path: '/info',
+  getParentRoute: () => rootRouteImport,
 } as any)
-
-const GroupsCreateRoute = GroupsCreateImport.update({
-  id: '/groups/create',
-  path: '/groups/create',
-  getParentRoute: () => rootRoute,
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
 } as any)
-
-const GoalsCreateRoute = GoalsCreateImport.update({
-  id: '/goals/create',
-  path: '/goals/create',
-  getParentRoute: () => rootRoute,
-} as any)
-
-const AuthSignupRoute = AuthSignupImport.update({
-  id: '/auth/signup',
-  path: '/auth/signup',
-  getParentRoute: () => rootRoute,
-} as any)
-
-const AuthResetPasswordRoute = AuthResetPasswordImport.update({
-  id: '/auth/reset-password',
-  path: '/auth/reset-password',
-  getParentRoute: () => rootRoute,
-} as any)
-
-const AuthLoginRoute = AuthLoginImport.update({
-  id: '/auth/login',
-  path: '/auth/login',
-  getParentRoute: () => rootRoute,
-} as any)
-
-const AuthForgotPasswordRoute = AuthForgotPasswordImport.update({
+const AuthForgotPasswordRoute = AuthForgotPasswordRouteImport.update({
   id: '/auth/forgot-password',
   path: '/auth/forgot-password',
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => rootRouteImport,
 } as any)
-
-const HabitsHabitIdIndexRoute = HabitsHabitIdIndexImport.update({
-  id: '/habits/$habitId/',
-  path: '/habits/$habitId/',
-  getParentRoute: () => rootRoute,
+const AuthLoginRoute = AuthLoginRouteImport.update({
+  id: '/auth/login',
+  path: '/auth/login',
+  getParentRoute: () => rootRouteImport,
 } as any)
-
-const GroupsGroupIdIndexRoute = GroupsGroupIdIndexImport.update({
-  id: '/groups/$groupId/',
-  path: '/groups/$groupId/',
-  getParentRoute: () => rootRoute,
+const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
+  id: '/auth/reset-password',
+  path: '/auth/reset-password',
+  getParentRoute: () => rootRouteImport,
 } as any)
-
-const HabitsHabitIdHistoryRoute = HabitsHabitIdHistoryImport.update({
-  id: '/habits/$habitId/history',
-  path: '/habits/$habitId/history',
-  getParentRoute: () => rootRoute,
+const AuthSignupRoute = AuthSignupRouteImport.update({
+  id: '/auth/signup',
+  path: '/auth/signup',
+  getParentRoute: () => rootRouteImport,
 } as any)
-
-const HabitsHabitIdEditRoute = HabitsHabitIdEditImport.update({
-  id: '/habits/$habitId/edit',
-  path: '/habits/$habitId/edit',
-  getParentRoute: () => rootRoute,
+const GoalsCreateRoute = GoalsCreateRouteImport.update({
+  id: '/goals/create',
+  path: '/goals/create',
+  getParentRoute: () => rootRouteImport,
 } as any)
-
-const GoalsGoalIdEditRoute = GoalsGoalIdEditImport.update({
+const GroupsIndexRoute = GroupsIndexRouteImport.update({
+  id: '/groups/',
+  path: '/groups/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GroupsCreateRoute = GroupsCreateRouteImport.update({
+  id: '/groups/create',
+  path: '/groups/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitsCreateRoute = HabitsCreateRouteImport.update({
+  id: '/habits/create',
+  path: '/habits/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GoalsGoalIdEditRoute = GoalsGoalIdEditRouteImport.update({
   id: '/goals/$goalId/edit',
   path: '/goals/$goalId/edit',
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => rootRouteImport,
 } as any)
-
-// Populate the FileRoutesByPath interface
-
-declare module '@tanstack/react-router' {
-  interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexImport
-      parentRoute: typeof rootRoute
-    }
-    '/about': {
-      id: '/about'
-      path: '/about'
-      fullPath: '/about'
-      preLoaderRoute: typeof AboutImport
-      parentRoute: typeof rootRoute
-    }
-    '/info': {
-      id: '/info'
-      path: '/info'
-      fullPath: '/info'
-      preLoaderRoute: typeof InfoImport
-      parentRoute: typeof rootRoute
-    }
-    '/profile': {
-      id: '/profile'
-      path: '/profile'
-      fullPath: '/profile'
-      preLoaderRoute: typeof ProfileImport
-      parentRoute: typeof rootRoute
-    }
-    '/auth/forgot-password': {
-      id: '/auth/forgot-password'
-      path: '/auth/forgot-password'
-      fullPath: '/auth/forgot-password'
-      preLoaderRoute: typeof AuthForgotPasswordImport
-      parentRoute: typeof rootRoute
-    }
-    '/auth/login': {
-      id: '/auth/login'
-      path: '/auth/login'
-      fullPath: '/auth/login'
-      preLoaderRoute: typeof AuthLoginImport
-      parentRoute: typeof rootRoute
-    }
-    '/auth/reset-password': {
-      id: '/auth/reset-password'
-      path: '/auth/reset-password'
-      fullPath: '/auth/reset-password'
-      preLoaderRoute: typeof AuthResetPasswordImport
-      parentRoute: typeof rootRoute
-    }
-    '/auth/signup': {
-      id: '/auth/signup'
-      path: '/auth/signup'
-      fullPath: '/auth/signup'
-      preLoaderRoute: typeof AuthSignupImport
-      parentRoute: typeof rootRoute
-    }
-    '/goals/create': {
-      id: '/goals/create'
-      path: '/goals/create'
-      fullPath: '/goals/create'
-      preLoaderRoute: typeof GoalsCreateImport
-      parentRoute: typeof rootRoute
-    }
-    '/groups/create': {
-      id: '/groups/create'
-      path: '/groups/create'
-      fullPath: '/groups/create'
-      preLoaderRoute: typeof GroupsCreateImport
-      parentRoute: typeof rootRoute
-    }
-    '/habits/create': {
-      id: '/habits/create'
-      path: '/habits/create'
-      fullPath: '/habits/create'
-      preLoaderRoute: typeof HabitsCreateImport
-      parentRoute: typeof rootRoute
-    }
-    '/groups/': {
-      id: '/groups/'
-      path: '/groups'
-      fullPath: '/groups'
-      preLoaderRoute: typeof GroupsIndexImport
-      parentRoute: typeof rootRoute
-    }
-    '/goals/$goalId/edit': {
-      id: '/goals/$goalId/edit'
-      path: '/goals/$goalId/edit'
-      fullPath: '/goals/$goalId/edit'
-      preLoaderRoute: typeof GoalsGoalIdEditImport
-      parentRoute: typeof rootRoute
-    }
-    '/habits/$habitId/edit': {
-      id: '/habits/$habitId/edit'
-      path: '/habits/$habitId/edit'
-      fullPath: '/habits/$habitId/edit'
-      preLoaderRoute: typeof HabitsHabitIdEditImport
-      parentRoute: typeof rootRoute
-    }
-    '/habits/$habitId/history': {
-      id: '/habits/$habitId/history'
-      path: '/habits/$habitId/history'
-      fullPath: '/habits/$habitId/history'
-      preLoaderRoute: typeof HabitsHabitIdHistoryImport
-      parentRoute: typeof rootRoute
-    }
-    '/groups/$groupId/': {
-      id: '/groups/$groupId/'
-      path: '/groups/$groupId'
-      fullPath: '/groups/$groupId'
-      preLoaderRoute: typeof GroupsGroupIdIndexImport
-      parentRoute: typeof rootRoute
-    }
-    '/habits/$habitId/': {
-      id: '/habits/$habitId/'
-      path: '/habits/$habitId'
-      fullPath: '/habits/$habitId'
-      preLoaderRoute: typeof HabitsHabitIdIndexImport
-      parentRoute: typeof rootRoute
-    }
-  }
-}
-
-// Create and export the route tree
+const GroupsGroupIdIndexRoute = GroupsGroupIdIndexRouteImport.update({
+  id: '/groups/$groupId/',
+  path: '/groups/$groupId/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitsHabitIdIndexRoute = HabitsHabitIdIndexRouteImport.update({
+  id: '/habits/$habitId/',
+  path: '/habits/$habitId/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitsHabitIdEditRoute = HabitsHabitIdEditRouteImport.update({
+  id: '/habits/$habitId/edit',
+  path: '/habits/$habitId/edit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitsHabitIdHistoryRoute = HabitsHabitIdHistoryRouteImport.update({
+  id: '/habits/$habitId/history',
+  path: '/habits/$habitId/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -273,14 +125,13 @@ export interface FileRoutesByFullPath {
   '/goals/create': typeof GoalsCreateRoute
   '/groups/create': typeof GroupsCreateRoute
   '/habits/create': typeof HabitsCreateRoute
-  '/groups': typeof GroupsIndexRoute
+  '/groups/': typeof GroupsIndexRoute
   '/goals/$goalId/edit': typeof GoalsGoalIdEditRoute
   '/habits/$habitId/edit': typeof HabitsHabitIdEditRoute
   '/habits/$habitId/history': typeof HabitsHabitIdHistoryRoute
-  '/groups/$groupId': typeof GroupsGroupIdIndexRoute
-  '/habits/$habitId': typeof HabitsHabitIdIndexRoute
+  '/groups/$groupId/': typeof GroupsGroupIdIndexRoute
+  '/habits/$habitId/': typeof HabitsHabitIdIndexRoute
 }
-
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
@@ -300,9 +151,8 @@ export interface FileRoutesByTo {
   '/groups/$groupId': typeof GroupsGroupIdIndexRoute
   '/habits/$habitId': typeof HabitsHabitIdIndexRoute
 }
-
 export interface FileRoutesById {
-  __root__: typeof rootRoute
+  __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/info': typeof InfoRoute
@@ -321,7 +171,6 @@ export interface FileRoutesById {
   '/groups/$groupId/': typeof GroupsGroupIdIndexRoute
   '/habits/$habitId/': typeof HabitsHabitIdIndexRoute
 }
-
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
@@ -336,12 +185,12 @@ export interface FileRouteTypes {
     | '/goals/create'
     | '/groups/create'
     | '/habits/create'
-    | '/groups'
+    | '/groups/'
     | '/goals/$goalId/edit'
     | '/habits/$habitId/edit'
     | '/habits/$habitId/history'
-    | '/groups/$groupId'
-    | '/habits/$habitId'
+    | '/groups/$groupId/'
+    | '/habits/$habitId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -382,7 +231,6 @@ export interface FileRouteTypes {
     | '/habits/$habitId/'
   fileRoutesById: FileRoutesById
 }
-
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
@@ -401,6 +249,130 @@ export interface RootRouteChildren {
   HabitsHabitIdHistoryRoute: typeof HabitsHabitIdHistoryRoute
   GroupsGroupIdIndexRoute: typeof GroupsGroupIdIndexRoute
   HabitsHabitIdIndexRoute: typeof HabitsHabitIdIndexRoute
+}
+
+declare module '@tanstack/react-router' {
+  interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/info': {
+      id: '/info'
+      path: '/info'
+      fullPath: '/info'
+      preLoaderRoute: typeof InfoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/forgot-password': {
+      id: '/auth/forgot-password'
+      path: '/auth/forgot-password'
+      fullPath: '/auth/forgot-password'
+      preLoaderRoute: typeof AuthForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/login': {
+      id: '/auth/login'
+      path: '/auth/login'
+      fullPath: '/auth/login'
+      preLoaderRoute: typeof AuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/reset-password': {
+      id: '/auth/reset-password'
+      path: '/auth/reset-password'
+      fullPath: '/auth/reset-password'
+      preLoaderRoute: typeof AuthResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/signup': {
+      id: '/auth/signup'
+      path: '/auth/signup'
+      fullPath: '/auth/signup'
+      preLoaderRoute: typeof AuthSignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/goals/create': {
+      id: '/goals/create'
+      path: '/goals/create'
+      fullPath: '/goals/create'
+      preLoaderRoute: typeof GoalsCreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/groups/': {
+      id: '/groups/'
+      path: '/groups'
+      fullPath: '/groups/'
+      preLoaderRoute: typeof GroupsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/groups/create': {
+      id: '/groups/create'
+      path: '/groups/create'
+      fullPath: '/groups/create'
+      preLoaderRoute: typeof GroupsCreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habits/create': {
+      id: '/habits/create'
+      path: '/habits/create'
+      fullPath: '/habits/create'
+      preLoaderRoute: typeof HabitsCreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/goals/$goalId/edit': {
+      id: '/goals/$goalId/edit'
+      path: '/goals/$goalId/edit'
+      fullPath: '/goals/$goalId/edit'
+      preLoaderRoute: typeof GoalsGoalIdEditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/groups/$groupId/': {
+      id: '/groups/$groupId/'
+      path: '/groups/$groupId'
+      fullPath: '/groups/$groupId/'
+      preLoaderRoute: typeof GroupsGroupIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habits/$habitId/': {
+      id: '/habits/$habitId/'
+      path: '/habits/$habitId'
+      fullPath: '/habits/$habitId/'
+      preLoaderRoute: typeof HabitsHabitIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habits/$habitId/edit': {
+      id: '/habits/$habitId/edit'
+      path: '/habits/$habitId/edit'
+      fullPath: '/habits/$habitId/edit'
+      preLoaderRoute: typeof HabitsHabitIdEditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habits/$habitId/history': {
+      id: '/habits/$habitId/history'
+      path: '/habits/$habitId/history'
+      fullPath: '/habits/$habitId/history'
+      preLoaderRoute: typeof HabitsHabitIdHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+  }
 }
 
 const rootRouteChildren: RootRouteChildren = {
@@ -422,87 +394,6 @@ const rootRouteChildren: RootRouteChildren = {
   GroupsGroupIdIndexRoute: GroupsGroupIdIndexRoute,
   HabitsHabitIdIndexRoute: HabitsHabitIdIndexRoute,
 }
-
-export const routeTree = rootRoute
+export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-/* ROUTE_MANIFEST_START
-{
-  "routes": {
-    "__root__": {
-      "filePath": "__root.tsx",
-      "children": [
-        "/",
-        "/about",
-        "/info",
-        "/profile",
-        "/auth/forgot-password",
-        "/auth/login",
-        "/auth/reset-password",
-        "/auth/signup",
-        "/goals/create",
-        "/groups/create",
-        "/habits/create",
-        "/groups/",
-        "/goals/$goalId/edit",
-        "/habits/$habitId/edit",
-        "/habits/$habitId/history",
-        "/groups/$groupId/",
-        "/habits/$habitId/"
-      ]
-    },
-    "/": {
-      "filePath": "index.tsx"
-    },
-    "/about": {
-      "filePath": "about.tsx"
-    },
-    "/info": {
-      "filePath": "info.tsx"
-    },
-    "/profile": {
-      "filePath": "profile.tsx"
-    },
-    "/auth/forgot-password": {
-      "filePath": "auth/forgot-password.tsx"
-    },
-    "/auth/login": {
-      "filePath": "auth/login.tsx"
-    },
-    "/auth/reset-password": {
-      "filePath": "auth/reset-password.tsx"
-    },
-    "/auth/signup": {
-      "filePath": "auth/signup.tsx"
-    },
-    "/goals/create": {
-      "filePath": "goals/create.tsx"
-    },
-    "/groups/create": {
-      "filePath": "groups/create.tsx"
-    },
-    "/habits/create": {
-      "filePath": "habits/create.tsx"
-    },
-    "/groups/": {
-      "filePath": "groups/index.tsx"
-    },
-    "/goals/$goalId/edit": {
-      "filePath": "goals/$goalId/edit.tsx"
-    },
-    "/habits/$habitId/edit": {
-      "filePath": "habits/$habitId/edit.tsx"
-    },
-    "/habits/$habitId/history": {
-      "filePath": "habits/$habitId/history.tsx"
-    },
-    "/groups/$groupId/": {
-      "filePath": "groups/$groupId/index.tsx"
-    },
-    "/habits/$habitId/": {
-      "filePath": "habits/$habitId/index.tsx"
-    }
-  }
-}
-ROUTE_MANIFEST_END */

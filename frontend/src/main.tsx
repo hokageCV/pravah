@@ -9,7 +9,13 @@ import { routeTree } from './routeTree.gen';
 
 Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
-  sendDefaultPii: true,
+  dataCollection: {
+    userInfo: true,
+    // Keep credentials and Telegram link tokens out of error reports.
+    httpBodies: [],
+    httpHeaders: false,
+    cookies: false,
+  },
   beforeBreadcrumb(breadcrumb) {
     const url = breadcrumb.data?.url;
     if (typeof url === 'string' && /\/telegram\/link\/?(?:[?#]|$)/.test(url)) {

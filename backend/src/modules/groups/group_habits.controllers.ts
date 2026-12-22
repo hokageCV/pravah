@@ -1,13 +1,20 @@
-import { createDb } from '@/db';
-import { groupHabits, habits, insertGroupHabitSchema } from '@/db/schema';
-import { sanitizeInput } from '@/utils/text';
 import { and, eq, isNull, like } from 'drizzle-orm';
 import type { Context } from 'hono';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
+import { createDb } from '@/db';
+import {
+  groupHabits,
+  groupMembers,
+  habits,
+  insertGroupHabitSchema,
+} from '@/db/schema';
+import { sanitizeInput } from '@/utils/text';
+import { groupMembership, groupMembershipExists } from './group-access';
 
 export async function create(c: Context) {
   let db = createDb(c.env);
   let body = await c.req.json();
+  let currentUserId = c.get('currentUser').id;
 
   let groupId = Number(c.req.param('groupId'));
   if (!groupId || Number.isNaN(groupId))
@@ -28,10 +35,28 @@ export async function create(c: Context) {
   let { habitId } = parseResult.data;
 
   try {
-    let [entry] = await db
-      .insert(groupHabits)
-      .values({ groupId, habitId })
-      .returning();
+    let entry = await db.transaction(async (tx) => {
+      let shareable = await tx
+        .select({ id: habits.id })
+        .from(habits)
+        .innerJoin(groupMembers, groupMembership(groupId, currentUserId))
+        .where(and(eq(habits.id, habitId), eq(habits.userId, currentUserId)))
+        .get();
+
+      if (!shareable) return;
+
+      return tx
+        .insert(groupHabits)
+        .values({ groupId, habitId })
+        .returning()
+        .get();
+    });
+
+    if (!entry)
+      return c.json(
+        { error: 'Only group members can share their own habits' },
+        HttpStatusCodes.FORBIDDEN,
+      );
 
     return c.json({ data: entry }, HttpStatusCodes.CREATED);
   } catch (error) {
@@ -60,7 +85,19 @@ export async function index(c: Context) {
       .select({ habitId: habits.id, habitName: habits.name })
       .from(groupHabits)
       .innerJoin(habits, eq(groupHabits.habitId, habits.id))
-      .where(eq(groupHabits.groupId, groupId))
+      .innerJoin(
+        groupMembers,
+        and(
+          eq(groupMembers.groupId, groupHabits.groupId),
+          eq(groupMembers.userId, habits.userId),
+        ),
+      )
+      .where(
+        and(
+          eq(groupHabits.groupId, groupId),
+          groupMembershipExists(db, groupId, c.get('currentUser').id),
+        ),
+      )
       .orderBy(habits.name);
 
     return c.json({ data: memberHabits }, HttpStatusCodes.OK);
@@ -97,10 +134,12 @@ export async function show(c: Context) {
       })
       .from(habits)
       .innerJoin(groupHabits, eq(habits.id, groupHabits.habitId))
+      .innerJoin(groupMembers, groupMembership(groupId, userId))
       .where(
         and(
           eq(habits.userId, userId), // habit owner as user
           eq(groupHabits.groupId, groupId), // habit from group
+          groupMembershipExists(db, groupId, c.get('currentUser').id),
         ),
       );
 
@@ -174,6 +213,7 @@ export async function destroy(c: Context) {
 
 export async function search(c: Context) {
   let db = createDb(c.env);
+  let currentUserId = c.get('currentUser').id;
 
   let url = new URL(c.req.url);
   let raw_query = (url.searchParams.get('query') || '').trim().toLowerCase();
@@ -203,7 +243,9 @@ export async function search(c: Context) {
       .where(
         and(
           like(habits.name, `%${search_query}%`),
+          eq(habits.userId, currentUserId),
           isNull(groupHabits.habitId),
+          groupMembershipExists(db, groupId, currentUserId),
         ),
       )
       .limit(10);

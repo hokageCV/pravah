@@ -5,6 +5,7 @@
     "reset-password": "node scripts/reset-password.mjs",
     "deploy": "wrangler deploy --minify",
     "test:agent": "tsx scripts/agent-fixtures.ts",
+    "test:ownership": "tsx scripts/habit-log-ownership.ts && tsx scripts/group-ownership.ts",
     "lint": "biome lint --write ",
     "format": "biome format --write"
   },

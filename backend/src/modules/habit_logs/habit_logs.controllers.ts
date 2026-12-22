@@ -4,11 +4,13 @@ import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { createDb } from '@/db';
 import {
   groupHabits,
+  groupMembers,
   habitLogs,
   habits,
   insertHabitLogSchema,
   patchHabitLogSchema,
 } from '@/db/schema';
+import { groupMembershipExists } from '@/modules/groups/group-access';
 import { calculateStreaks } from './calculate_streak';
 import { createHabitLog } from './create-habit-log';
 
@@ -169,9 +171,24 @@ export async function index(c: Context) {
   }
 }
 
-export async function show(c: Context) {
-  let db = createDb(c.env);
+function ownedHabitLog(
+  db: ReturnType<typeof createDb>,
+  id: number,
+  userId: number,
+) {
+  return and(
+    eq(habitLogs.id, id),
+    inArray(
+      habitLogs.habitId,
+      db
+        .select({ id: habits.id })
+        .from(habits)
+        .where(eq(habits.userId, userId)),
+    ),
+  );
+}
 
+export async function show(c: Context) {
   let id = Number(c.req.param('id'));
   if (!id || Number.isNaN(id))
     return c.json(
@@ -179,11 +196,13 @@ export async function show(c: Context) {
       HttpStatusCodes.BAD_REQUEST,
     );
 
+  const userId = c.get('currentUser').id;
+  const db = createDb(c.env);
   try {
     let [habitLog] = await db
       .select()
       .from(habitLogs)
-      .where(eq(habitLogs.id, id))
+      .where(ownedHabitLog(db, id, userId))
       .limit(1);
     if (!habitLog)
       return c.json(
@@ -202,12 +221,13 @@ export async function show(c: Context) {
       },
       HttpStatusCodes.INTERNAL_SERVER_ERROR,
     );
+  } finally {
+    db.$client.close();
   }
 }
 
 export async function update(c: Context) {
   let body = await c.req.json();
-  let db = createDb(c.env);
 
   let id = Number(c.req.param('id'));
   if (!id || Number.isNaN(id))
@@ -228,21 +248,21 @@ export async function update(c: Context) {
     );
   }
 
-  let updateFields = Object.fromEntries(
-    Object.entries(parseResult.data).filter(([_, v]) => v !== undefined),
-  );
+  const { date, goalLevel } = parseResult.data;
 
-  if (Object.keys(updateFields).length === 0)
+  if (date === undefined && goalLevel === undefined)
     return c.json(
       { error: 'No fields provided to update' },
       HttpStatusCodes.BAD_REQUEST,
     );
 
+  const userId = c.get('currentUser').id;
+  const db = createDb(c.env);
   try {
     let [updatedHabitLog] = await db
       .update(habitLogs)
-      .set(updateFields)
-      .where(eq(habitLogs.id, id))
+      .set({ date, goalLevel })
+      .where(ownedHabitLog(db, id, userId))
       .returning();
     if (!updatedHabitLog)
       return c.json(
@@ -261,12 +281,12 @@ export async function update(c: Context) {
       },
       HttpStatusCodes.INTERNAL_SERVER_ERROR,
     );
+  } finally {
+    db.$client.close();
   }
 }
 
 export async function destroy(c: Context) {
-  let db = createDb(c.env);
-
   let id = Number(c.req.param('id'));
   if (!id || Number.isNaN(id))
     return c.json(
@@ -274,8 +294,13 @@ export async function destroy(c: Context) {
       HttpStatusCodes.BAD_REQUEST,
     );
 
+  const userId = c.get('currentUser').id;
+  const db = createDb(c.env);
   try {
-    let result = await db.delete(habitLogs).where(eq(habitLogs.id, id)).run();
+    let result = await db
+      .delete(habitLogs)
+      .where(ownedHabitLog(db, id, userId))
+      .run();
 
     if (result.rowsAffected === 0)
       return c.json(
@@ -294,39 +319,46 @@ export async function destroy(c: Context) {
       },
       HttpStatusCodes.INTERNAL_SERVER_ERROR,
     );
+  } finally {
+    db.$client.close();
   }
 }
 
 export async function groupLogs(c: Context) {
-  let db = createDb(c.env);
-
-  let url = new URL(c.req.url);
-  let groupIdParam = url.searchParams.get('group_id');
-  let groupId = Number(groupIdParam);
-  if (!groupId)
+  const groupId = Number(c.req.query('group_id'));
+  if (!Number.isSafeInteger(groupId) || groupId <= 0)
     return c.json({ error: 'Invalid group ID' }, HttpStatusCodes.BAD_REQUEST);
 
-  let now = new Date();
-  let startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  let endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  let startStr = startOfMonth.toISOString().split('T')[0];
-  let endStr = endOfMonth.toISOString().split('T')[0];
+  const userId = c.get('currentUser').id;
+  const now = new Date();
+  const startStr = `${now.toISOString().slice(0, 7)}-01`;
+  const endStr = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0),
+  )
+    .toISOString()
+    .slice(0, 10);
 
+  const db = createDb(c.env);
   try {
-    let habitData = await db
+    // Both the viewer and the habit owner must still belong to this group.
+    const sharedHabits = db
       .select({ habitId: groupHabits.habitId })
       .from(groupHabits)
-      .where(eq(groupHabits.groupId, groupId));
-
-    let habitIds = habitData.map((h) => h.habitId);
-    if (habitIds.length === 0) return c.json({ data: [] }, HttpStatusCodes.OK);
-
-    let logs = await db
+      .innerJoin(habits, eq(habits.id, groupHabits.habitId))
+      .innerJoin(groupMembers, eq(groupMembers.groupId, groupHabits.groupId))
+      .where(
+        and(
+          eq(groupHabits.groupId, groupId),
+          eq(groupMembers.userId, habits.userId),
+          groupMembershipExists(db, groupId, userId),
+        ),
+      );
+    const logs = await db
       .select()
       .from(habitLogs)
       .where(
         and(
-          inArray(habitLogs.habitId, habitIds),
+          inArray(habitLogs.habitId, sharedHabits),
           gte(habitLogs.date, startStr),
           lte(habitLogs.date, endStr),
         ),
@@ -334,23 +366,17 @@ export async function groupLogs(c: Context) {
       .orderBy(habitLogs.habitId);
 
     return c.json({ data: logs }, HttpStatusCodes.OK);
-  } catch (error) {
+  } catch {
     return c.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Some error while fetching with habit logs',
-      },
+      { error: 'Unable to fetch group logs' },
       HttpStatusCodes.INTERNAL_SERVER_ERROR,
     );
+  } finally {
+    db.$client.close();
   }
 }
 
 export async function getStreaks(c: Context) {
-  let db = createDb(c.env);
-  let userId = c.get('currentUser').id;
-
   let url = new URL(c.req.url);
   let habitIdParam = url.searchParams.get('habit_id');
   let habitId = Number(habitIdParam);
@@ -360,22 +386,20 @@ export async function getStreaks(c: Context) {
       HttpStatusCodes.BAD_REQUEST,
     );
 
+  const userId = c.get('currentUser').id;
+  const db = createDb(c.env);
   try {
-    let [habit] = await db
-      .select()
+    const rows = await db
+      .select({ date: habitLogs.date })
       .from(habits)
-      .where(eq(habits.id, habitId))
-      .limit(1);
-    if (!habit)
+      .leftJoin(habitLogs, eq(habitLogs.habitId, habits.id))
+      .where(and(eq(habits.id, habitId), eq(habits.userId, userId)))
+      .all();
+    if (rows.length === 0)
       return c.json({ error: 'Habit not found' }, HttpStatusCodes.NOT_FOUND);
 
-    let allHabitLogs = await db
-      .select({ date: habitLogs.date })
-      .from(habitLogs)
-      .where(eq(habitLogs.habitId, habitId))
-      .all();
-
-    let streakInfo = calculateStreaks(allHabitLogs);
+    const logs = rows.flatMap(({ date }) => (date === null ? [] : [{ date }]));
+    const streakInfo = calculateStreaks(logs);
 
     return c.json({ data: streakInfo }, HttpStatusCodes.OK);
   } catch (error) {
@@ -388,6 +412,8 @@ export async function getStreaks(c: Context) {
       },
       HttpStatusCodes.INTERNAL_SERVER_ERROR,
     );
+  } finally {
+    db.$client.close();
   }
 }
 

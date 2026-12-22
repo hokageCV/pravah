@@ -144,7 +144,10 @@ export const insertHabitLogSchema = createInsertSchema(habitLogs)
       .optional(),
   });
 
-export const patchHabitLogSchema = insertHabitLogSchema.partial();
+export const patchHabitLogSchema = insertHabitLogSchema
+  .pick({ date: true, goalLevel: true })
+  .partial()
+  .strict();
 
 // ===========================================================
 

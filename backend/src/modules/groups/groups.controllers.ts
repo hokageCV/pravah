@@ -1,3 +1,6 @@
+import { and, eq, gte, lte, sql } from 'drizzle-orm';
+import type { Context } from 'hono';
+import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { createDb } from '@/db';
 import {
   groupHabits,
@@ -8,9 +11,7 @@ import {
   insertGroupSchema,
   users,
 } from '@/db/schema';
-import { and, eq, gte, lte, sql } from 'drizzle-orm';
-import type { Context } from 'hono';
-import * as HttpStatusCodes from 'stoker/http-status-codes';
+import { groupMembershipExists } from './group-access';
 
 export async function create(c: Context) {
   let db = createDb(c.env);
@@ -211,7 +212,12 @@ export async function getGrades(c: Context) {
           lte(habitLogs.date, endDate),
         ),
       )
-      .where(eq(groupMembers.groupId, groupId))
+      .where(
+        and(
+          eq(groupMembers.groupId, groupId),
+          groupMembershipExists(db, groupId, c.get('currentUser').id),
+        ),
+      )
       .groupBy(users.id, users.username)
       .orderBy(sql`grade DESC`)
       .all();

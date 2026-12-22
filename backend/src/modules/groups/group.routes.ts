@@ -1,12 +1,12 @@
 import { Hono } from 'hono';
+import { validator } from 'hono/validator';
+import { z } from 'zod';
 import {
   insertGroupHabitSchema,
   insertGroupMemberSchema,
   insertGroupSchema,
 } from '@/db/schema';
 import { jsonInput } from '@/lib/rpc-validation';
-import { validator } from 'hono/validator';
-import { z } from 'zod';
 import {
   create as habitsCreate,
   destroy as habitsDestroy,
@@ -21,6 +21,7 @@ import {
   search as membershipSearch,
   membersWithHabits,
 } from './group_member.controllers';
+import { requireGroupMember } from './group-access';
 import {
   create,
   destroy,
@@ -36,13 +37,14 @@ const groupRoutes = new Hono()
   .delete('/:groupId', destroy)
   .get(
     '/:groupId/members/search',
+    requireGroupMember,
     validator('query', (value) => ({
       query: typeof value.query === 'string' ? value.query : '',
     })),
     (c) => membershipSearch(c),
   )
-  .get('/:groupId/members/with-habits', membersWithHabits)
-  .get('/:groupId/members', membershipIndex)
+  .get('/:groupId/members/with-habits', requireGroupMember, membersWithHabits)
+  .get('/:groupId/members', requireGroupMember, membershipIndex)
   .post('/:groupId/members', jsonInput(insertGroupMemberSchema), (c) =>
     membershipCreate(c),
   )
@@ -53,17 +55,18 @@ const groupRoutes = new Hono()
   )
   .get(
     '/:groupId/habits/search',
+    requireGroupMember,
     validator('query', (value) => ({
       query: typeof value.query === 'string' ? value.query : '',
     })),
     (c) => habitsSearch(c),
   )
-  .get('/:groupId/habits/:userId', habitsShow)
-  .get('/:groupId/habits', habitsIndex)
+  .get('/:groupId/habits/:userId', requireGroupMember, habitsShow)
+  .get('/:groupId/habits', requireGroupMember, habitsIndex)
   .post('/:groupId/habits', jsonInput(insertGroupHabitSchema), (c) =>
     habitsCreate(c),
   )
   .delete('/:groupId/habits/:habitId', habitsDestroy)
-  .get('/:groupId/grades/:year/:month', getGrades);
+  .get('/:groupId/grades/:year/:month', requireGroupMember, getGrades);
 
 export default groupRoutes;

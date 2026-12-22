@@ -1,4 +1,7 @@
-import { createDb } from '@/db';
+import { and, eq, inArray, isNull, like } from 'drizzle-orm';
+import type { Context } from 'hono';
+import * as HttpStatusCodes from 'stoker/http-status-codes';
+import { createDb, type DbTransaction } from '@/db';
 import {
   groupHabits,
   groupMembers,
@@ -8,13 +11,34 @@ import {
   users,
 } from '@/db/schema';
 import { sanitizeInput } from '@/utils/text';
-import { and, eq, isNull, like } from 'drizzle-orm';
-import type { Context } from 'hono';
-import * as HttpStatusCodes from 'stoker/http-status-codes';
+import { groupMembership, groupMembershipExists } from './group-access';
+
+function deleteMemberShares(
+  tx: DbTransaction,
+  groupId: number,
+  userId: number,
+) {
+  return tx
+    .delete(groupHabits)
+    .where(
+      and(
+        eq(groupHabits.groupId, groupId),
+        inArray(
+          groupHabits.habitId,
+          tx
+            .select({ id: habits.id })
+            .from(habits)
+            .where(eq(habits.userId, userId)),
+        ),
+      ),
+    )
+    .run();
+}
 
 export async function create(c: Context) {
   let db = createDb(c.env);
   let body = await c.req.json();
+  let currentUserId = c.get('currentUser').id;
 
   let groupId = Number(c.req.param('groupId'));
   if (!groupId || Number.isNaN(groupId))
@@ -35,12 +59,29 @@ export async function create(c: Context) {
   let { userId } = parseResult.data;
 
   try {
-    let [member] = await db
-      .insert(groupMembers)
-      .values({ groupId, userId })
-      .returning();
+    return await db.transaction(async (tx) => {
+      let group = await tx
+        .select({ ownerId: groups.ownerId })
+        .from(groups)
+        .where(eq(groups.id, groupId))
+        .get();
 
-    return c.json({ data: member }, HttpStatusCodes.CREATED);
+      if (!group || group.ownerId !== currentUserId)
+        return c.json(
+          { error: 'Only the group owner can add members' },
+          HttpStatusCodes.FORBIDDEN,
+        );
+
+      let member = await tx
+        .insert(groupMembers)
+        .values({ groupId, userId })
+        .returning()
+        .get();
+
+      // Memberships created by older versions may have left shares behind.
+      await deleteMemberShares(tx, groupId, userId);
+      return c.json({ data: member }, HttpStatusCodes.CREATED);
+    });
   } catch (error) {
     return c.json(
       {
@@ -66,7 +107,12 @@ export async function index(c: Context) {
       .selectDistinct({ userId: users.id, username: users.username })
       .from(groupMembers)
       .innerJoin(users, eq(groupMembers.userId, users.id))
-      .where(eq(groupMembers.groupId, groupId))
+      .where(
+        and(
+          eq(groupMembers.groupId, groupId),
+          groupMembershipExists(db, groupId, c.get('currentUser').id),
+        ),
+      )
       .orderBy(users.username);
 
     return c.json({ data: members }, HttpStatusCodes.OK);
@@ -102,11 +148,17 @@ export async function membersWithHabits(c: Context) {
       .from(groupMembers)
       .innerJoin(users, eq(groupMembers.userId, users.id))
       .innerJoin(habits, eq(habits.userId, users.id))
-      .innerJoin(groupHabits, eq(groupHabits.habitId, habits.id))
+      .innerJoin(
+        groupHabits,
+        and(
+          eq(groupHabits.habitId, habits.id),
+          eq(groupHabits.groupId, groupMembers.groupId),
+        ),
+      )
       .where(
         and(
           eq(groupMembers.groupId, groupId),
-          eq(groupHabits.groupId, groupId), // select habits only from given group
+          groupMembershipExists(db, groupId, c.get('currentUser').id),
         ),
       )
       .orderBy(users.username);
@@ -142,39 +194,40 @@ export async function destroy(c: Context) {
     );
 
   try {
-    let [group] = await db
-      .select()
-      .from(groups)
-      .where(eq(groups.id, groupId))
-      .limit(1);
+    return await db.transaction(async (tx) => {
+      let group = await tx
+        .select({ ownerId: groups.ownerId })
+        .from(groups)
+        .where(eq(groups.id, groupId))
+        .get();
 
-    if (!group)
-      return c.json({ error: 'Group not found' }, HttpStatusCodes.NOT_FOUND);
-    if (group.ownerId !== currentUserId)
-      return c.json(
-        { error: 'Unauthorized: only group owner can remove members' },
-        HttpStatusCodes.FORBIDDEN,
-      );
-    if (userId === currentUserId)
-      return c.json(
-        { error: 'Owner cannot remove themselves from group membership' },
-        HttpStatusCodes.BAD_REQUEST,
-      );
+      if (!group)
+        return c.json({ error: 'Group not found' }, HttpStatusCodes.NOT_FOUND);
+      if (group.ownerId !== currentUserId)
+        return c.json(
+          { error: 'Unauthorized: only group owner can remove members' },
+          HttpStatusCodes.FORBIDDEN,
+        );
+      if (userId === currentUserId)
+        return c.json(
+          { error: 'Owner cannot remove themselves from group membership' },
+          HttpStatusCodes.BAD_REQUEST,
+        );
 
-    let result = await db
-      .delete(groupMembers)
-      .where(
-        and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)),
-      )
-      .run();
+      let result = await tx
+        .delete(groupMembers)
+        .where(groupMembership(groupId, userId))
+        .run();
 
-    if (result.rowsAffected === 0)
-      return c.json(
-        { error: 'Membership not found' },
-        HttpStatusCodes.NOT_FOUND,
-      );
+      if (result.rowsAffected === 0)
+        return c.json(
+          { error: 'Membership not found' },
+          HttpStatusCodes.NOT_FOUND,
+        );
 
-    return c.json({ data: userId }, HttpStatusCodes.OK);
+      await deleteMemberShares(tx, groupId, userId);
+      return c.json({ data: userId }, HttpStatusCodes.OK);
+    });
   } catch (error) {
     return c.json(
       {
@@ -220,6 +273,7 @@ export async function search(c: Context) {
         and(
           like(users.username, `%${search_query}%`),
           isNull(groupMembers.userId),
+          groupMembershipExists(db, groupId, c.get('currentUser').id),
         ),
       )
       .limit(10);

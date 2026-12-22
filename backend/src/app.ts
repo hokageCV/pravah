@@ -11,9 +11,7 @@ import telegramRoutes from './modules/telegram/telegram.routes';
 
 const app = createApp();
 
-app.get('/', (c) => {
-  return c.text(`test key: ${c.env.APIKEY}`);
-});
+app.get('/', (c) => c.text('OK'));
 
 app
   .route('/auth', authRoutes)

@@ -5,12 +5,13 @@ import { createDb } from '@/db';
 import type { AppBindings } from '@/lib/types';
 import { reserveModelCall } from './agent.admission';
 import { agentConfig, estimatedCost } from './agent.config';
-import { buildHabitContext, modelFacts } from './agent.context';
+import { buildHabitContext } from './agent.context';
+import { type AgentModel, createAgentModel } from './agent.model';
 import {
-  type AgentModel,
-  createAgentModel,
+  buildModelContext,
+  type ModelContext,
   promptVersion,
-} from './agent.model';
+} from './agent.model-context';
 import { groundObservation, renderAnalysis } from './agent.observations';
 
 const maxBodyBytes = 2048;
@@ -102,8 +103,10 @@ export type AgentTrace = {
   requestId: string;
   model: string | null;
   promptVersion: string;
+  contextBudget: ModelContext['budget'] | null;
   latencyMs: number;
   inputTokens: number | null;
+  inputTokenDelta: number | null;
   outputTokens: number | null;
   estimatedCostMicroUsd: number | null;
   reservedMicroUsd: number | null;
@@ -127,8 +130,10 @@ export function analyzeHabit({
       requestId,
       model: config?.AGENT_OPENAI_MODEL ?? null,
       promptVersion,
+      contextBudget: null,
       latencyMs: 0,
       inputTokens: null,
+      inputTokenDelta: null,
       outputTokens: null,
       estimatedCostMicroUsd: null,
       reservedMicroUsd: null,
@@ -189,6 +194,16 @@ export function analyzeHabit({
         return c.json({ source: 'unavailable', reason: context.status });
 
       const { facts } = context;
+      const modelContext = await buildModelContext(config, question, facts);
+      telemetry.contextBudget = modelContext.budget;
+      if (modelContext.status === 'overflow') {
+        telemetry.outcome = 'context_overflow';
+        return c.json(
+          { error: 'Model context is too large' },
+          HttpStatusCodes.REQUEST_TOO_LONG,
+        );
+      }
+
       let reservation: number | null;
       try {
         reservation = await reserveModelCall(db, config, userId);
@@ -210,27 +225,49 @@ export function analyzeHabit({
       telemetry.estimatedCostMicroUsd = reservation;
 
       try {
-        const result = await model(config, question, modelFacts(facts));
+        const result = await model(config, modelContext.content);
         const { inputTokens, outputTokens } = result.usage ?? {};
-        // Only finite counts enter the redacted trace.
+        // A nonempty request cannot have used zero input tokens.
         if (
           inputTokens !== undefined &&
           Number.isSafeInteger(inputTokens) &&
-          inputTokens >= 0
-        )
+          inputTokens > 0
+        ) {
           telemetry.inputTokens = inputTokens;
+          telemetry.inputTokenDelta =
+            inputTokens - modelContext.budget.inputUpperBound;
+        }
         if (
           outputTokens !== undefined &&
           Number.isSafeInteger(outputTokens) &&
           outputTokens >= 0
         )
           telemetry.outputTokens = outputTokens;
-        if (telemetry.inputTokens !== null && telemetry.outputTokens !== null)
+        if (
+          result.status === 'output' &&
+          telemetry.inputTokens !== null &&
+          telemetry.outputTokens !== null
+        ) {
           telemetry.estimatedCostMicroUsd = estimatedCost(
             config,
             telemetry.inputTokens,
             telemetry.outputTokens,
           );
+        } else {
+          // Incomplete usage or a provider failure cannot lower the cost
+          // below the reservation. Still account for any validated overage.
+          telemetry.estimatedCostMicroUsd = estimatedCost(
+            config,
+            Math.max(
+              modelContext.budget.inputReserve,
+              telemetry.inputTokens ?? 0,
+            ),
+            Math.max(
+              modelContext.content.maxOutputTokens,
+              telemetry.outputTokens ?? 0,
+            ),
+          );
+        }
 
         if (result.status === 'output') {
           const grounded = groundObservation(facts, result.output);

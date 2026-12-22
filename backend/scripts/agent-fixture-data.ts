@@ -1,3 +1,4 @@
+import { eq, sql } from 'drizzle-orm';
 import type { createDb } from '../src/db';
 import { habitLogs, habits, users } from '../src/db/schema';
 import { validateEnv } from '../src/env';
@@ -94,6 +95,27 @@ export async function seedAgentFixtures(db: ReturnType<typeof createDb>) {
     .insert(habitLogs)
     .values({ habitId: 10, date: '2026-01-07', goalLevel: 'A' })
     .onConflictDoNothing();
+}
+
+// Preserve the same two windows so the short and long histories can be
+// compared using the same model input and admission budget.
+export async function extendHabitHistory(db: ReturnType<typeof createDb>) {
+  await db
+    .update(habits)
+    .set({
+      createdAt: '2020-01-01 00:00:00',
+      description: 'private description 🏋️'.repeat(4096),
+    })
+    .where(eq(habits.id, 10));
+  await db.run(sql`
+    WITH RECURSIVE dates(day) AS (
+      VALUES ('2020-01-01')
+      UNION ALL
+      SELECT date(day, '+1 day') FROM dates WHERE day < '2025-12-23'
+    )
+    INSERT INTO habit_logs (habit_id, date, goal_level)
+    SELECT 10, day, 'A' FROM dates
+  `);
 }
 
 export const fewerOutput = {

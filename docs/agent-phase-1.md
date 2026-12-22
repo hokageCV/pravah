@@ -54,7 +54,7 @@ history or one or fewer logged days.
 | `400` | Invalid request, missing affirmative consent, or stale disclosure |
 | `401` | Authentication failed |
 | `404` | Habit is missing or owned by someone else; the same response covers both |
-| `408`, `413`, `415` | Body timed out, exceeded the byte cap, or has an unsupported media type or encoding |
+| `408`, `413`, `415` | Body timed out, body or [model context](agent-phase-2.md) exceeded its budget, or media type or encoding is unsupported |
 | `429` | No reservation could fit the per-user call limit or shared spend cap; response still has facts |
 | `503` | Coach disabled, configuration invalid, or storage unavailable; if only reservation storage failed, response still has facts |
 

@@ -1,6 +1,7 @@
 import { notFound } from 'stoker/middlewares';
 import createApp from '@/lib/create-app';
 import { currentUser, jwtMiddleware } from './middlewares/auth';
+import agentRoutes from './modules/agent/agent.routes';
 import authRoutes from './modules/auth/auth.routes';
 import goalRoutes from './modules/goals/goal.routes';
 import groupRoutes from './modules/groups/group.routes';
@@ -17,6 +18,7 @@ app.get('/', (c) => {
 app
   .route('/auth', authRoutes)
   .route('/telegram', telegramRoutes)
+  .route('/agent', agentRoutes)
   .use('/habits/*', jwtMiddleware(), currentUser())
   .use('/goals/*', jwtMiddleware(), currentUser())
   .use('/habit_logs/*', jwtMiddleware(), currentUser())

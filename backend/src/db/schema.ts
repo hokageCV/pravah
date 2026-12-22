@@ -273,3 +273,17 @@ export const telegramRateLimits = sqliteTable(
   },
   (table) => [index('telegram_rate_limits_window_idx').on(table.windowStart)],
 );
+
+export const agentReservations = sqliteTable(
+  'agent_reservations',
+  {
+    id: integer().primaryKey(),
+    day: text().notNull(),
+    // No cascading FK: deleting an account must not restore today's spend.
+    userId: integer().notNull(),
+    reservedMicroUsd: integer().notNull(),
+  },
+  (table) => [
+    index('agent_reservations_day_user_idx').on(table.day, table.userId),
+  ],
+);

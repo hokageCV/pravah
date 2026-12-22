@@ -14,7 +14,7 @@ const handleCors = createMiddleware(async (c, next) => {
       'Authorization',
     ],
     allowMethods: ['POST', 'PATCH', 'GET', 'OPTIONS', 'DELETE'],
-    exposeHeaders: ['Content-Length', 'X-Kuma-Revision'],
+    exposeHeaders: ['Content-Length', 'X-Kuma-Revision', 'X-Agent-Request-Id'],
     maxAge: 600,
     credentials: true,
   });

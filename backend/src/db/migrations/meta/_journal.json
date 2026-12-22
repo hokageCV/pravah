@@ -29,6 +29,13 @@
       "when": 1797774889307,
       "tag": "0003_telegram_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797958489807,
+      "tag": "0004_agent_reservations",
+      "breakpoints": true
     }
   ]
 }

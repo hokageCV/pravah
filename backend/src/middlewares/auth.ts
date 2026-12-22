@@ -37,11 +37,16 @@ export const currentUser = (): MiddlewareHandler => {
     }
 
     const db = createDb(c.env);
-    const user = await db
-      .select()
-      .from(users)
-      .where(eq(users.id, payload.userId))
-      .get();
+    let user: typeof users.$inferSelect | undefined;
+    try {
+      user = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, payload.userId))
+        .get();
+    } finally {
+      db.$client.close();
+    }
 
     if (!user) return c.json({ error: 'User not found' }, 401);
 

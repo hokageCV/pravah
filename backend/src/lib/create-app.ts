@@ -13,7 +13,7 @@ export default function createApp() {
   app.use('*', handleCors);
 
   app.use(serveEmojiFavicon('🍀'));
-  app.use(except('/telegram/*', pinoLogger));
+  app.use(except(['/telegram/*', '/agent', '/agent/*'], pinoLogger));
 
   app.notFound(notFound);
 

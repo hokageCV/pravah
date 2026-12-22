@@ -46,6 +46,16 @@ const envSchema = z.object({
     .regex(/^[A-Za-z0-9_]{5,32}$/)
     .optional(),
   TELEGRAM_LINKING_ENABLED: z.enum(['true', 'false']).optional(),
+  // The agent validates these separately so a bad setting disables only it.
+  AGENT_ENABLED: z.unknown().optional(),
+  AGENT_OPENAI_API_KEY: z.unknown().optional(),
+  AGENT_OPENAI_MODEL: z.unknown().optional(),
+  AGENT_TIMEOUT_MS: z.unknown().optional(),
+  AGENT_MAX_OUTPUT_TOKENS: z.unknown().optional(),
+  AGENT_USER_DAILY_CALLS: z.unknown().optional(),
+  AGENT_DAILY_BUDGET_MICRO_USD: z.unknown().optional(),
+  AGENT_INPUT_MICRO_USD_PER_MILLION: z.unknown().optional(),
+  AGENT_OUTPUT_MICRO_USD_PER_MILLION: z.unknown().optional(),
 });
 
 export function validateEnv(env: Record<string, unknown>): EnvType {

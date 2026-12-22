@@ -13,8 +13,8 @@ export const inputTokenReserve = 4096;
 
 const configSchema = z.object({
   AGENT_ENABLED: z.literal('true'),
-  AGENT_OPENAI_API_KEY: z.string().trim().min(1),
-  AGENT_OPENAI_MODEL: z.literal('gpt-4.1-mini-2025-04-14'),
+  AGENT_API_KEY: z.string().trim().min(1),
+  AGENT_MODEL: z.literal('gpt-4.1-mini-2025-04-14'),
   AGENT_TIMEOUT_MS: integer(100, 15_000),
   AGENT_MAX_OUTPUT_TOKENS: integer(96, 512),
   AGENT_USER_DAILY_CALLS: integer(1, 100),

@@ -21,9 +21,9 @@ BREVO_FROM_EMAIL = ''
 # TELEGRAM_BOT_USERNAME = 'PravahExampleBot'
 # TELEGRAM_LINKING_ENABLED = 'true'
 # Agent is off unless explicitly enabled and every setting is valid.
-# Set AGENT_OPENAI_API_KEY as a Worker secret (see docs/agent-phase-1.md).
+# Set AGENT_API_KEY as a Worker secret (see docs/agent-phase-1.md).
 AGENT_ENABLED = 'false'
-# AGENT_OPENAI_MODEL = 'gpt-4.1-mini-2025-04-14'
+# AGENT_MODEL = 'gpt-4.1-mini-2025-04-14'
 # AGENT_TIMEOUT_MS = '8000'
 # AGENT_MAX_OUTPUT_TOKENS = '192'
 # AGENT_USER_DAILY_CALLS = '5'

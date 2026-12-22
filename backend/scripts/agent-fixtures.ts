@@ -248,8 +248,8 @@ async function main() {
     for (const option of [
       { AGENT_ENABLED: 'false' },
       { AGENT_ENABLED: undefined },
-      { AGENT_OPENAI_API_KEY: ' ' },
-      { AGENT_OPENAI_MODEL: 'unsupported-model' },
+      { AGENT_API_KEY: ' ' },
+      { AGENT_MODEL: 'unsupported-model' },
       { AGENT_TIMEOUT_MS: 'not-valid' },
       { AGENT_TIMEOUT_MS: 8000 },
     ]) {
@@ -377,7 +377,7 @@ async function main() {
       requests.push(init?.body as string);
       const payload = JSON.parse(init?.body as string);
       assert.equal(payload.store, false);
-      assert.equal(payload.model, config.AGENT_OPENAI_MODEL);
+      assert.equal(payload.model, config.AGENT_MODEL);
       assert.equal(payload.max_tokens, 192);
       assert.equal(payload.service_tier, 'default');
       assert.equal(payload.response_format.type, 'json_schema');
@@ -761,7 +761,7 @@ async function main() {
       'private description',
       'SYNTHETIC PROVIDER',
       env.JWT_SECRET,
-      env.AGENT_OPENAI_API_KEY,
+      env.AGENT_API_KEY,
       tokens[0],
     ]) {
       assert(typeof secret === 'string' && secret.length > 0);

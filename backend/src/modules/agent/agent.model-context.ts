@@ -165,7 +165,7 @@ export async function buildModelContext(
   // Match the pinned Chat adapter's serialized shape. The adapter still
   // checks its actual request body in case the SDK's framing changes.
   const requestBytes = jsonBytes({
-    model: config.AGENT_OPENAI_MODEL,
+    model: config.AGENT_MODEL,
     max_tokens: maxOutputTokens,
     response_format: {
       type: 'json_schema',

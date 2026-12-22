@@ -48,8 +48,8 @@ const envSchema = z.object({
   TELEGRAM_LINKING_ENABLED: z.enum(['true', 'false']).optional(),
   // The agent validates these separately so a bad setting disables only it.
   AGENT_ENABLED: z.unknown().optional(),
-  AGENT_OPENAI_API_KEY: z.unknown().optional(),
-  AGENT_OPENAI_MODEL: z.unknown().optional(),
+  AGENT_API_KEY: z.unknown().optional(),
+  AGENT_MODEL: z.unknown().optional(),
   AGENT_TIMEOUT_MS: z.unknown().optional(),
   AGENT_MAX_OUTPUT_TOKENS: z.unknown().optional(),
   AGENT_USER_DAILY_CALLS: z.unknown().optional(),

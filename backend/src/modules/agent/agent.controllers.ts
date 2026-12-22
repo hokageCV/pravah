@@ -177,7 +177,7 @@ export function analyzeHabit({
     const config = agentConfig(c.env);
     const telemetry: AgentTrace = {
       requestId,
-      model: config?.AGENT_OPENAI_MODEL ?? null,
+      model: config?.AGENT_MODEL ?? null,
       promptVersion,
       contextBudget: null,
       finalContextBudget: null,

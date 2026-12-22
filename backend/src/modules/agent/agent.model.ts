@@ -67,7 +67,7 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
       : timeout;
     if (signal.aborted) return { status: 'timeout' };
     const openai = createOpenAI({
-      apiKey: config.AGENT_OPENAI_API_KEY,
+      apiKey: config.AGENT_API_KEY,
       baseURL: 'https://api.openai.com/v1',
       fetch: (input, init) => {
         signal.throwIfAborted();
@@ -113,7 +113,7 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
       }
       const result = await generateText({
         model: wrapLanguageModel({
-          model: openai.chat(config.AGENT_OPENAI_MODEL),
+          model: openai.chat(config.AGENT_MODEL),
           middleware: {
             specificationVersion: 'v3',
             wrapGenerate: async ({ doGenerate }) => {

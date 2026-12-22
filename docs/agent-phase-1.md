@@ -101,10 +101,10 @@ disclosure responses use `Cache-Control: no-store`.
    migration flow. It is additive. Use an isolated local database for
    development/tests; verify the database target before any migration.
 2. Copy the example agent variables from `backend/wrangler.toml.example`.
-   Configure the key as a Worker secret named `AGENT_OPENAI_API_KEY`; for
+   Configure the key as a Worker secret named `AGENT_API_KEY`; for
    local development use the ignored `.dev.vars` file or a private env file.
-   Never add the key to `[vars]`. Only the configured
-   `gpt-4.1-mini-2025-04-14` snapshot is accepted in Phase 1. Set
+   Never add the key to `[vars]`. Set `AGENT_MODEL` to
+   `gpt-4.1-mini-2025-04-14`, the only supported snapshot. Set
    `AGENT_ENABLED=true` only when all settings are valid and reservation storage
    is ready. Missing or invalid values disable model calls.
 3. Match both price bindings to the provider's confirmed rates for the configured

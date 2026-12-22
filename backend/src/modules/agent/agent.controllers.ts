@@ -6,6 +6,7 @@ import type { AppBindings } from '@/lib/types';
 import { reserveModelCall } from './agent.admission';
 import { type AgentConfig, agentConfig, estimatedCost } from './agent.config';
 import { buildHabitContext } from './agent.context';
+import { runDeadline } from './agent.deadline';
 import { runAgentLoop } from './agent.loop';
 import { matchHabits, matchInput } from './agent.matches';
 import { type AgentModel, createAgentModel } from './agent.model';
@@ -217,6 +218,7 @@ export function analyzeHabit({
     };
     c.header('X-Agent-Request-Id', requestId);
     let db: ReturnType<typeof createDb> | undefined;
+    let analysisDeadline: ReturnType<typeof runDeadline> | undefined;
     try {
       if (!config) {
         telemetry.outcome = 'disabled';
@@ -261,9 +263,14 @@ export function analyzeHabit({
 
       const { habitId, question } = body.input;
       const userId = c.get('currentUser').id;
-      db = createDb(c.env);
+      const deadline = runDeadline(c.req.raw.signal, config.AGENT_TIMEOUT_MS);
+      analysisDeadline = deadline;
+      const database = createDb(c.env);
+      db = database;
       const asOf = now();
-      const context = await buildHabitContext(db, userId, habitId, asOf);
+      const context = await deadline.wait(() =>
+        buildHabitContext(database, userId, habitId, asOf),
+      );
       telemetry.outcome = context.status;
       if (context.status === 'not_found')
         return c.json({ error: 'Habit not found' }, HttpStatusCodes.NOT_FOUND);
@@ -271,43 +278,39 @@ export function analyzeHabit({
         return c.json({ source: 'unavailable', reason: context.status });
 
       const { facts } = context;
-      const modelContext = await buildModelContext(
-        config,
-        question,
-        facts,
-        {},
-        'initial',
-      );
-      telemetry.contextBudget = modelContext.budget;
-      if (modelContext.status === 'overflow') {
-        telemetry.outcome = 'context_overflow';
-        return c.json(
-          { error: 'Model context is too large' },
-          HttpStatusCodes.REQUEST_TOO_LONG,
-        );
-      }
-
-      const database = db;
-      const deadline = AbortSignal.timeout(config.AGENT_TIMEOUT_MS);
       const callModel = async (step: ModelContext) => {
-        if (deadline.aborted) return { status: 'timeout' } as const;
+        if (deadline.expired()) return { status: 'timeout' } as const;
+        if (c.env.AGENT_ENABLED !== 'true')
+          return { status: 'disabled' } as const;
         let reservation: number | null;
         try {
-          reservation = await reserveModelCall(database, config, userId);
+          reservation = await deadline.wait(() =>
+            reserveModelCall(database, config, userId),
+          );
         } catch {
-          return { status: 'admission_unavailable' } as const;
+          return {
+            status: deadline.expired() ? 'timeout' : 'admission_unavailable',
+          } as const;
         }
         if (reservation === null) return { status: 'limited' } as const;
+        if (c.env.AGENT_ENABLED !== 'true') {
+          recordUsage(telemetry, config, step.budget, reservation, {
+            status: 'provider_error',
+          });
+          return { status: 'disabled' } as const;
+        }
         let result: Awaited<ReturnType<AgentModel>>;
         try {
-          result = deadline.aborted
-            ? { status: 'timeout' }
-            : await model(config, step.content, deadline);
+          result = await deadline.wait(() =>
+            model(config, step.content, deadline.signal),
+          );
         } catch {
-          result = { status: 'provider_error' };
+          result = {
+            status: deadline.expired() ? 'timeout' : 'provider_error',
+          };
         }
         recordUsage(telemetry, config, step.budget, reservation, result);
-        return deadline.aborted ? ({ status: 'timeout' } as const) : result;
+        return result;
       };
 
       const fallback = (reason: string) => {
@@ -315,6 +318,17 @@ export function analyzeHabit({
         return c.json({ source: 'facts', ...renderAnalysis(facts) });
       };
       try {
+        const modelContext = await deadline.wait(() =>
+          buildModelContext(config, question, facts, {}, 'initial'),
+        );
+        telemetry.contextBudget = modelContext.budget;
+        if (modelContext.status === 'overflow') {
+          telemetry.outcome = 'context_overflow';
+          return c.json(
+            { error: 'Model context is too large' },
+            HttpStatusCodes.REQUEST_TOO_LONG,
+          );
+        }
         const result = await runAgentLoop({
           initial: modelContext,
           facts,
@@ -338,7 +352,8 @@ export function analyzeHabit({
                 finalize,
               },
             );
-            if (finalize) telemetry.finalContextBudget = step.budget;
+            if (finalize && !deadline.expired())
+              telemetry.finalContextBudget = step.budget;
             return step;
           },
         });
@@ -367,9 +382,16 @@ export function analyzeHabit({
         }
         return fallback(result.status);
       } catch {
-        return fallback('provider_error');
+        return fallback(deadline.expired() ? 'timeout' : 'provider_error');
       }
     } catch {
+      if (analysisDeadline?.expired()) {
+        telemetry.outcome = 'timeout';
+        return c.json(
+          { source: 'unavailable', reason: 'timeout' },
+          HttpStatusCodes.GATEWAY_TIMEOUT,
+        );
+      }
       telemetry.outcome = 'unavailable';
       return c.json(
         { error: 'Habit analysis is unavailable' },

@@ -1,4 +1,5 @@
 import { type HabitFacts, modelFacts } from './agent.context';
+import type { runDeadline } from './agent.deadline';
 import type { AgentModel } from './agent.model';
 import {
   type AgentToolCall,
@@ -16,7 +17,7 @@ const maxModelAttempts = 4;
 
 type StepResult =
   | Awaited<ReturnType<AgentModel>>
-  | { status: 'limited' | 'admission_unavailable'; usage?: never };
+  | { status: 'limited' | 'admission_unavailable' | 'disabled'; usage?: never };
 
 export async function runAgentLoop({
   initial,
@@ -28,7 +29,7 @@ export async function runAgentLoop({
 }: {
   initial: ModelContext;
   facts: HabitFacts;
-  deadline: AbortSignal;
+  deadline: ReturnType<typeof runDeadline>;
   callModel: (step: ModelContext) => Promise<StepResult>;
   readTool: (call: AgentToolCall) => ReturnType<typeof dispatchAgentTool>;
   buildStep: (
@@ -41,9 +42,24 @@ export async function runAgentLoop({
   const seenIds = new Set<string>();
   const seenRequests = new Set<string>();
   const attemptedTools = new Set<string>();
+  let retried = false;
 
   for (let attempt = 1; attempt <= maxModelAttempts; attempt++) {
     const result = await callModel(step);
+    if (
+      result.status === 'provider_error' &&
+      result.retryInMs !== undefined &&
+      !retried &&
+      attempt < maxModelAttempts &&
+      // Keep the last attempt available for a tools-disabled answer.
+      (!step.content.tools || attempt + 1 < maxModelAttempts)
+    ) {
+      if (await deadline.pause(result.retryInMs)) {
+        retried = true;
+        continue;
+      }
+      if (deadline.expired()) return { status: 'timeout' } as const;
+    }
     if (
       result.status !== 'output' &&
       result.status !== 'tool_call' &&
@@ -69,7 +85,7 @@ export async function runAgentLoop({
     if (seenIds.size + calls.length <= maxToolCallsPerRun) {
       const batch: AgentToolRecord[] = [];
       for (const call of calls) {
-        if (deadline.aborted) return { status: 'timeout' } as const;
+        if (deadline.expired()) return { status: 'timeout' } as const;
         seenIds.add(call.id);
         if (validAgentToolCall(call)) {
           const key = `${call.name}:${JSON.stringify(call.input)}`;
@@ -80,8 +96,7 @@ export async function runAgentLoop({
           seenRequests.add(key);
           attemptedTools.add(call.name);
         }
-        const read = await readTool(call);
-        if (deadline.aborted) return { status: 'timeout' } as const;
+        const read = await deadline.wait(() => readTool(call));
         // A concurrent edit must not mix two versions of the evidence.
         if (
           read.habits?.length === 0 ||
@@ -103,9 +118,9 @@ export async function runAgentLoop({
         attemptedTools.has('get_habit_summary')) ||
       seenIds.size === maxToolCallsPerRun ||
       attempt + 1 === maxModelAttempts;
-    let next = await buildStep(history, finalize);
+    let next = await deadline.wait(() => buildStep(history, finalize));
     if (next.status === 'overflow' && !finalize)
-      next = await buildStep(history, true);
+      next = await deadline.wait(() => buildStep(history, true));
     if (next.status === 'overflow')
       return { status: 'context_overflow' } as const;
     step = next;

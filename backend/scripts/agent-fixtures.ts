@@ -28,6 +28,7 @@ import { inputFramingOverhead } from '../src/modules/agent/agent.model-context';
 import type { renderAnalysis } from '../src/modules/agent/agent.observations';
 import { createAgentRoutes } from '../src/modules/agent/agent.routes';
 import { runAgentContextFixtures } from './agent-context-fixtures';
+import { runDeadlineFixtures } from './agent-deadline-fixtures';
 import {
   clock,
   extendHabitHistory,
@@ -39,6 +40,7 @@ import {
   seedAgentFixtures,
 } from './agent-fixture-data';
 import { runMatchFixtures } from './agent-match-fixtures';
+import { runRetryFixtures } from './agent-retry-fixtures';
 import { runAgentToolFixtures } from './agent-tool-fixtures';
 
 async function main() {
@@ -142,6 +144,9 @@ async function main() {
     const direct = await buildHabitContext(db, 1, 10, clock());
     assert.equal(direct.status, 'ready');
     await runAgentContextFixtures(config, direct.facts);
+    await runDeadlineFixtures(config, direct.facts);
+    await runRetryFixtures(env, tokens[0], body, reserve);
+    await db.delete(agentReservations);
     assert.deepEqual(direct.facts, {
       prior: {
         from: '2025-12-25',
@@ -476,10 +481,10 @@ async function main() {
             {
               error: {
                 message: 'SYNTHETIC PROVIDER ERROR TEXT',
-                type: 'server_error',
+                type: 'invalid_request_error',
               },
             },
-            { status: 500 },
+            { status: 400 },
           ),
       ],
       [

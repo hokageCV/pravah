@@ -1,0 +1,261 @@
+import assert from 'node:assert/strict';
+import type { AgentTrace } from '../src/modules/agent/agent.controllers';
+import { createAgentModel } from '../src/modules/agent/agent.model';
+import { createAgentRoutes } from '../src/modules/agent/agent.routes';
+import {
+  clock,
+  fewerOutput,
+  type fixtureEnv,
+  scriptedOpenAI,
+} from './agent-fixture-data';
+
+export async function runRetryFixtures(
+  env: ReturnType<typeof fixtureEnv>,
+  token: string,
+  body: unknown,
+  reserve: number,
+) {
+  async function run(
+    transport: typeof fetch,
+    {
+      signal,
+      bindings = { ...env, AGENT_USER_DAILY_CALLS: '100' },
+      now = clock,
+      status = 200,
+    }: {
+      signal?: AbortSignal;
+      bindings?: typeof env;
+      now?: typeof clock;
+      status?: number;
+    } = {},
+  ) {
+    const traces: AgentTrace[] = [];
+    const payloads: string[] = [];
+    const app = createAgentRoutes({
+      now,
+      model: createAgentModel((url, init) => {
+        payloads.push(String(init?.body));
+        return transport(url, init);
+      }),
+      trace: (entry) => traces.push(entry),
+    });
+    let guard: ReturnType<typeof setTimeout> | undefined;
+    const response = await Promise.race([
+      app.request(
+        '/analysis',
+        {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${token}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(body),
+          signal,
+        },
+        bindings,
+      ),
+      new Promise<never>((_, reject) => {
+        // Keep Node alive for an unref'ed AbortSignal.timeout with a hung fetch.
+        guard = setTimeout(() => reject(new Error('Agent request hung')), 3000);
+      }),
+    ]).finally(() => clearTimeout(guard));
+    assert.equal(response.status, status);
+    const [trace] = traces;
+    assert(trace);
+    assert.equal(trace.reservedMicroUsd ?? 0, payloads.length * reserve);
+    assert(!JSON.stringify(trace).includes('PRIVATE_RETRY_ERROR'));
+    return {
+      attempts: payloads.length,
+      payloads,
+      trace,
+      analysis: await response.json<{
+        source: string;
+        facts?: unknown;
+        reason?: string;
+      }>(),
+    };
+  }
+
+  function unavailable(delay: string) {
+    return Response.json(
+      { error: { message: 'PRIVATE_RETRY_ERROR', type: 'rate_limit_error' } },
+      { status: 429, headers: { 'Retry-After': delay } },
+    );
+  }
+  // This fixture is run before any model reservations exist for the user.
+  const deniedRetry = await run(async () => unavailable('0'), {
+    bindings: { ...env, AGENT_USER_DAILY_CALLS: '1' },
+    status: 429,
+  });
+  assert.equal(deniedRetry.attempts, 1);
+  assert.equal(deniedRetry.analysis.source, 'facts');
+  assert.equal(deniedRetry.trace.outcome, 'limited');
+
+  let first = true;
+  const recovered = await run(async () => {
+    if (!first) return scriptedOpenAI(JSON.stringify(fewerOutput));
+    first = false;
+    return unavailable('0');
+  });
+  assert.equal(recovered.attempts, 2);
+  assert.equal(recovered.analysis.source, 'model');
+  assert.equal(recovered.trace.estimatedCostMicroUsd, reserve + 54);
+  assert.equal(recovered.trace.inputTokens, null);
+  const exhausted = await run(async () => unavailable('0'));
+  assert.equal(exhausted.attempts, 2);
+  assert.equal(exhausted.analysis.source, 'facts');
+  assert.equal(exhausted.trace.outcome, 'provider_error');
+  const slow = await run(async () => unavailable('60'));
+  assert.equal(slow.attempts, 1);
+  assert.equal(slow.analysis.source, 'facts');
+  assert.equal(slow.trace.outcome, 'provider_error');
+  const disconnected = await run(async () => {
+    throw new Error('Connection dropped');
+  });
+  assert.equal(disconnected.attempts, 1);
+  assert.equal(disconnected.trace.outcome, 'provider_error');
+
+  const request = new AbortController();
+  const cancelled = await run(
+    async () => {
+      request.abort();
+      return unavailable('0');
+    },
+    { signal: request.signal },
+  );
+  assert.equal(cancelled.attempts, 1);
+  assert.equal(cancelled.analysis.source, 'facts');
+  assert.equal(cancelled.trace.outcome, 'timeout');
+
+  const backoffRequest = new AbortController();
+  let abortBackoff: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const cancelledBackoff = await run(
+      async () => {
+        abortBackoff = setTimeout(() => backoffRequest.abort(), 25);
+        return unavailable('1');
+      },
+      {
+        signal: backoffRequest.signal,
+        bindings: {
+          ...env,
+          AGENT_USER_DAILY_CALLS: '100',
+          AGENT_TIMEOUT_MS: '1500',
+        },
+      },
+    );
+    assert.equal(cancelledBackoff.attempts, 1);
+    assert.equal(cancelledBackoff.analysis.source, 'facts');
+    assert.equal(cancelledBackoff.trace.outcome, 'timeout');
+  } finally {
+    clearTimeout(abortBackoff);
+  }
+
+  let providerSignal: AbortSignal | null | undefined;
+  const hung = await run(
+    (_url, init) => {
+      providerSignal = init?.signal;
+      return new Promise<never>(() => {});
+    },
+    {
+      bindings: {
+        ...env,
+        AGENT_USER_DAILY_CALLS: '100',
+        AGENT_TIMEOUT_MS: '350',
+      },
+    },
+  );
+  assert.equal(hung.attempts, 1);
+  assert.equal(hung.analysis.source, 'facts');
+  assert(hung.analysis.facts);
+  assert.equal(hung.trace.outcome, 'timeout');
+  assert(providerSignal?.aborted);
+
+  const beforeFacts = new AbortController();
+  const unavailableFacts = await run(
+    async () => {
+      throw new Error('Unexpected model attempt');
+    },
+    {
+      now: () => {
+        beforeFacts.abort();
+        return clock();
+      },
+      signal: beforeFacts.signal,
+      status: 504,
+    },
+  );
+  assert.equal(unavailableFacts.attempts, 0);
+  assert.deepEqual(unavailableFacts.analysis, {
+    source: 'unavailable',
+    reason: 'timeout',
+  });
+  assert.equal(unavailableFacts.trace.outcome, 'timeout');
+
+  const disabledBindings = { ...env, AGENT_USER_DAILY_CALLS: '100' };
+  const disabled = await run(
+    async () => {
+      disabledBindings.AGENT_ENABLED = 'false';
+      return unavailable('0');
+    },
+    { bindings: disabledBindings },
+  );
+  assert.equal(disabled.attempts, 1);
+  assert.equal(disabled.analysis.source, 'facts');
+  assert.equal(disabled.trace.outcome, 'disabled');
+
+  function toolReply(id: string, name: string, args: string) {
+    return () =>
+      Response.json({
+        choices: [
+          {
+            index: 0,
+            finish_reason: 'tool_calls',
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                { id, type: 'function', function: { name, arguments: args } },
+              ],
+            },
+          },
+        ],
+        usage: { prompt_tokens: 420, completion_tokens: 24, total_tokens: 444 },
+      });
+  }
+  const list = toolReply('call_retry_list', 'list_my_habits', '{}');
+  const summary = toolReply(
+    'call_retry_summary',
+    'get_habit_summary',
+    '{"habit":"selected"}',
+  );
+  const rateLimit = () => unavailable('0');
+  const answer = () => scriptedOpenAI(JSON.stringify(fewerOutput));
+  for (const [sequence, retriedIndex, source, outcome] of [
+    [[rateLimit, list, summary, answer], 0, 'model', 'model'],
+    [[list, summary, rateLimit, answer], 2, 'model', 'model'],
+    [[rateLimit, list, summary, rateLimit], 0, 'facts', 'provider_error'],
+  ] as const) {
+    let index = 0;
+    const result = await run(async () => {
+      const respond = sequence[index++];
+      assert(respond, 'Exceeded the model attempt budget');
+      return respond();
+    });
+    assert.equal(result.attempts, 4);
+    assert.equal(
+      result.payloads[retriedIndex],
+      result.payloads[retriedIndex + 1],
+    );
+    assert.equal(result.analysis.source, source);
+    assert.equal(result.trace.outcome, outcome);
+    const final = JSON.parse(result.payloads[3]);
+    assert.equal(final.tools, undefined);
+    assert.deepEqual(
+      final.messages
+        .filter(({ role }: { role: string }) => role === 'tool')
+        .map(({ tool_call_id }: { tool_call_id: string }) => tool_call_id),
+      ['call_retry_list', 'call_retry_summary'],
+    );
+  }
+}

@@ -18,6 +18,7 @@ import {
   maxToolCallsPerStep,
   validAgentToolBatch,
 } from './agent.model-context';
+import { retryDelayMs } from './agent.retry';
 
 // The pinned SDK's default warning handler can print raw provider metadata.
 globalThis.AI_SDK_LOG_WARNINGS = false;
@@ -31,7 +32,8 @@ type ModelResult = (
   | { status: 'tool_call'; call: AgentToolCall }
   | { status: 'tool_calls'; calls: AgentToolCall[] }
   | { status: 'output'; output: unknown }
-  | { status: 'refusal' | 'timeout' | 'invalid_output' | 'provider_error' }
+  | { status: 'refusal' | 'timeout' | 'invalid_output' }
+  | { status: 'provider_error'; retryInMs?: number }
 ) & { usage?: AgentUsage };
 
 export type AgentModel = (
@@ -64,10 +66,7 @@ const wireChoice = z.object({
 
 export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
   return async (config, content, parentSignal) => {
-    const timeout = AbortSignal.timeout(config.AGENT_TIMEOUT_MS);
-    const signal = parentSignal
-      ? AbortSignal.any([parentSignal, timeout])
-      : timeout;
+    const signal = parentSignal ?? AbortSignal.timeout(config.AGENT_TIMEOUT_MS);
     if (signal.aborted) return { status: 'timeout' };
     const openai = createOpenAI({
       apiKey: config.AGENT_API_KEY,
@@ -210,6 +209,14 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
         (APICallError.isInstance(error) && error.statusCode === 200)
       )
         return { status: 'invalid_output', usage };
+      if (APICallError.isInstance(error)) {
+        const delay = retryDelayMs(
+          error.statusCode,
+          error.responseHeaders?.['retry-after'],
+        );
+        if (delay !== null)
+          return { status: 'provider_error', usage, retryInMs: delay };
+      }
       return { status: 'provider_error', usage };
     }
   };

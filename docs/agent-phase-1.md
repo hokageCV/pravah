@@ -108,9 +108,12 @@ disclosure responses use `Cache-Control: no-store`.
    `AGENT_ENABLED=true` only when all settings are valid and reservation storage
    is ready. Missing or invalid values disable model calls.
 3. Match both price bindings to the provider's confirmed rates for the configured
-   model at standard service tier. Values are **micro-USD per million tokens**;
-   example values `400000` and `1600000` represent $0.40 input and $1.60 output
-   per million tokens. The adapter requests up to 192 output tokens in the
+   model at standard service tier. Enter amounts in **US dollars** with up to
+   six decimal places, without a dollar sign. `AGENT_DAILY_BUDGET_USD=0.25`
+   caps shared reservations at 25 cents per UTC day. The model prices are
+   `AGENT_INPUT_USD_PER_MILLION=0.40` and `AGENT_OUTPUT_USD_PER_MILLION=1.60`
+   in the example. The backend converts these amounts to integer micro-USD.
+   The adapter requests up to 192 output tokens in the
    example. Before each model step (no SDK retry, shared 8s example deadline),
    the Worker reserves 4,096 input tokens plus the configured output cap at
    full rates. The adapter bounds the byte length of the actual outbound JSON

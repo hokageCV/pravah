@@ -4,8 +4,9 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .url('DATABASE_URL must be a valid URL')
-    .min(1, 'DATABASE_URL is required'),
-  DATABASE_AUTH_TOKEN: z.string(),
+    .min(1, 'DATABASE_URL is required')
+    .describe('libSQL database connection URL.'),
+  DATABASE_AUTH_TOKEN: z.string().describe('libSQL database access token.'),
   FRONTEND_URLS: z
     .string()
     .min(1, 'At least one FRONTEND_URL is required')
@@ -18,44 +19,110 @@ const envSchema = z.object({
           return false;
         }
       });
-    }, 'FRONTEND_URLS must be a comma-separated list of valid URLs'),
-  JWT_SECRET: z.string().min(1, 'JWT_SECRET is required').optional(),
-  BREVO_API_KEY: z.string().min(1, 'BREVO_API_KEY is required'),
-  BREVO_FROM_EMAIL: z.string().email('BREVO_FROM_EMAIL must be a valid email'),
+    }, 'FRONTEND_URLS must be a comma-separated list of valid URLs')
+    .describe(
+      'Comma-separated CORS origins; the first URL is used in auth links.',
+    ),
+  JWT_SECRET: z
+    .string()
+    .min(1, 'JWT_SECRET is required')
+    .optional()
+    .describe('Secret for signing and verifying authentication JWTs.'),
+  BREVO_API_KEY: z
+    .string()
+    .min(1, 'BREVO_API_KEY is required')
+    .describe('Brevo API key for sending transactional email.'),
+  BREVO_FROM_EMAIL: z
+    .string()
+    .email('BREVO_FROM_EMAIL must be a valid email')
+    .describe('Sender address for Brevo transactional email.'),
   PORT: z
     .string()
     .regex(/^\d+$/, 'PORT must be a valid number')
     .transform(Number) // string to number
     .refine((val) => val >= 1000 && val <= 65535, {
       message: 'PORT must be between 1000 and 65535',
-    }),
-  APIKEY: z.string().min(1, 'APIKEY is required'),
-  APP_ENV: z.enum(['production', 'development']),
-  DB_SEEDING: z.string(),
-  DB_MIGRATING: z.string(),
+    })
+    .describe('Backend port setting (1000–65535); unused by the Worker.'),
+  APIKEY: z
+    .string()
+    .min(1, 'APIKEY is required')
+    .describe('Legacy test key; unused at runtime.'),
+  APP_ENV: z
+    .enum(['production', 'development'])
+    .describe('Deployment mode; controls development behavior in auth flows.'),
+  DB_SEEDING: z.string().describe('Database seeding flag; unused at runtime.'),
+  DB_MIGRATING: z
+    .string()
+    .describe('Database migration flag; unused at runtime.'),
   TELEGRAM_BOT_TOKEN: z
     .string()
     .regex(/^\d+:[A-Za-z0-9_-]+$/)
-    .optional(),
+    .optional()
+    .describe('BotFather token for authenticating Telegram Bot API requests.'),
   TELEGRAM_WEBHOOK_SECRET: z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,256}$/)
-    .optional(),
+    .optional()
+    .describe(
+      'Secret used to verify incoming Telegram webhook requests (1–256 characters).',
+    ),
   TELEGRAM_BOT_USERNAME: z
     .string()
     .regex(/^[A-Za-z0-9_]{5,32}$/)
-    .optional(),
-  TELEGRAM_LINKING_ENABLED: z.enum(['true', 'false']).optional(),
+    .optional()
+    .describe('Telegram bot username without @ (5–32 characters).'),
+  TELEGRAM_LINKING_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .describe('Set to false to disable Telegram account linking.'),
   // The agent validates these separately so a bad setting disables only it.
-  AGENT_ENABLED: z.unknown().optional(),
-  AGENT_API_KEY: z.unknown().optional(),
-  AGENT_MODEL: z.unknown().optional(),
-  AGENT_TIMEOUT_MS: z.unknown().optional(),
-  AGENT_MAX_OUTPUT_TOKENS: z.unknown().optional(),
-  AGENT_USER_DAILY_CALLS: z.unknown().optional(),
-  AGENT_DAILY_BUDGET_MICRO_USD: z.unknown().optional(),
-  AGENT_INPUT_MICRO_USD_PER_MILLION: z.unknown().optional(),
-  AGENT_OUTPUT_MICRO_USD_PER_MILLION: z.unknown().optional(),
+  AGENT_ENABLED: z
+    .unknown()
+    .optional()
+    .describe(
+      'Set to true to enable the agent when its configuration is valid.',
+    ),
+  AGENT_API_KEY: z
+    .unknown()
+    .optional()
+    .describe('Secret API key for the agent’s model provider.'),
+  AGENT_MODEL: z
+    .unknown()
+    .optional()
+    .describe('OpenAI model ID; only gpt-4.1-mini-2025-04-14 is supported.'),
+  AGENT_TIMEOUT_MS: z
+    .unknown()
+    .optional()
+    .describe(
+      'Deadline shared by both model calls in milliseconds (100–15,000).',
+    ),
+  AGENT_MAX_OUTPUT_TOKENS: z
+    .unknown()
+    .optional()
+    .describe('Maximum output tokens per agent model call (96–512).'),
+  AGENT_USER_DAILY_CALLS: z
+    .unknown()
+    .optional()
+    .describe('Agent model call limit per user per UTC day (1–100).'),
+  AGENT_DAILY_BUDGET_USD: z
+    .unknown()
+    .optional()
+    .describe(
+      'Daily spending cap across all users in USD. For example, 0.25 allows 25 cents per UTC day.',
+    ),
+  AGENT_INPUT_USD_PER_MILLION: z
+    .unknown()
+    .optional()
+    .describe(
+      'Provider price in USD per million input tokens. Enter 0.40 for $0.40 per million.',
+    ),
+  AGENT_OUTPUT_USD_PER_MILLION: z
+    .unknown()
+    .optional()
+    .describe(
+      'Provider price in USD per million output tokens. Enter 1.60 for $1.60 per million.',
+    ),
 });
 
 export function validateEnv(env: Record<string, unknown>): EnvType {

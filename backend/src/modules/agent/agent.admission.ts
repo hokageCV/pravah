@@ -29,7 +29,7 @@ export async function reserveModelCall(
     AND (
       SELECT COALESCE(SUM(reserved_micro_usd), 0) FROM ${agentReservations}
       WHERE day = CURRENT_DATE
-    ) + ${reserve} <= ${config.AGENT_DAILY_BUDGET_MICRO_USD}
+    ) + ${reserve} <= ${config.dailyBudgetMicroUsd}
   `);
   return result.rowsAffected === 1 ? reserve : null;
 }

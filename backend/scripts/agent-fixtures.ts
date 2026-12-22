@@ -46,6 +46,20 @@ async function main() {
   const db = createDb(env);
   const config = agentConfig(env);
   assert(config);
+  assert.equal(config.dailyBudgetMicroUsd, 250_000);
+  assert.equal(config.inputMicroUsdPerMillion, 400_000);
+  assert.equal(config.outputMicroUsdPerMillion, 1_600_000);
+  for (const [usd, expected] of [
+    ['0.000001', 1],
+    ['0.0025', 2500],
+    ['1.000001', 1_000_001],
+    ['100', 100_000_000],
+  ] as const) {
+    assert.equal(
+      agentConfig({ ...env, AGENT_DAILY_BUDGET_USD: usd })?.dailyBudgetMicroUsd,
+      expected,
+    );
+  }
   const jwtSecret = env.JWT_SECRET;
   assert(jwtSecret);
   const reserve = estimatedCost(
@@ -252,6 +266,12 @@ async function main() {
       { AGENT_MODEL: 'unsupported-model' },
       { AGENT_TIMEOUT_MS: 'not-valid' },
       { AGENT_TIMEOUT_MS: 8000 },
+      { AGENT_DAILY_BUDGET_USD: '0' },
+      { AGENT_DAILY_BUDGET_USD: '100.000001' },
+      { AGENT_DAILY_BUDGET_USD: '0.1234567' },
+      { AGENT_DAILY_BUDGET_USD: '1e-2' },
+      { AGENT_INPUT_USD_PER_MILLION: '0.399999' },
+      { AGENT_OUTPUT_USD_PER_MILLION: '1.599999' },
     ]) {
       assert.equal((await post(body, 1, { ...env, ...option })).status, 503);
     }
@@ -802,7 +822,7 @@ async function main() {
     calls = 0;
     const globalLimits = {
       ...env,
-      AGENT_DAILY_BUDGET_MICRO_USD: String(reserve),
+      AGENT_DAILY_BUDGET_USD: '0.001946',
     };
     const globalRace = await Promise.all([
       post(body, 1, globalLimits),

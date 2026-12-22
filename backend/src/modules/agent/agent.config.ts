@@ -8,20 +8,45 @@ const integer = (min: number, max: number) =>
     .transform(Number)
     .pipe(z.number().int().min(min).max(max));
 
+// Parse decimal digits directly so a budget is never rounded up.
+const usdToMicroUsd = (minimum: number) =>
+  z
+    .string()
+    .regex(/^\d+(?:\.\d{1,6})?$/)
+    .transform((value) => {
+      const [dollars, fraction = ''] = value.split('.');
+      return Number(dollars + fraction.padEnd(6, '0'));
+    })
+    .pipe(z.number().int().min(minimum).max(100_000_000));
+
 // Conservative input reservation (UTF-8 byte bound plus protocol overhead).
 export const inputTokenReserve = 4096;
 
-const configSchema = z.object({
-  AGENT_ENABLED: z.literal('true'),
-  AGENT_API_KEY: z.string().trim().min(1),
-  AGENT_MODEL: z.literal('gpt-4.1-mini-2025-04-14'),
-  AGENT_TIMEOUT_MS: integer(100, 15_000),
-  AGENT_MAX_OUTPUT_TOKENS: integer(96, 512),
-  AGENT_USER_DAILY_CALLS: integer(1, 100),
-  AGENT_DAILY_BUDGET_MICRO_USD: integer(1, 100_000_000),
-  AGENT_INPUT_MICRO_USD_PER_MILLION: integer(400_000, 100_000_000),
-  AGENT_OUTPUT_MICRO_USD_PER_MILLION: integer(1_600_000, 100_000_000),
-});
+const configSchema = z
+  .object({
+    AGENT_ENABLED: z.literal('true'),
+    AGENT_API_KEY: z.string().trim().min(1),
+    AGENT_MODEL: z.literal('gpt-4.1-mini-2025-04-14'),
+    AGENT_TIMEOUT_MS: integer(100, 15_000),
+    AGENT_MAX_OUTPUT_TOKENS: integer(96, 512),
+    AGENT_USER_DAILY_CALLS: integer(1, 100),
+    AGENT_DAILY_BUDGET_USD: usdToMicroUsd(1),
+    AGENT_INPUT_USD_PER_MILLION: usdToMicroUsd(400_000),
+    AGENT_OUTPUT_USD_PER_MILLION: usdToMicroUsd(1_600_000),
+  })
+  .transform(
+    ({
+      AGENT_DAILY_BUDGET_USD: dailyBudgetMicroUsd,
+      AGENT_INPUT_USD_PER_MILLION: inputMicroUsdPerMillion,
+      AGENT_OUTPUT_USD_PER_MILLION: outputMicroUsdPerMillion,
+      ...settings
+    }) => ({
+      ...settings,
+      dailyBudgetMicroUsd,
+      inputMicroUsdPerMillion,
+      outputMicroUsdPerMillion,
+    }),
+  );
 
 export type AgentConfig = z.infer<typeof configSchema>;
 
@@ -36,8 +61,8 @@ export function estimatedCost(
   outputTokens: number,
 ) {
   return Math.ceil(
-    (inputTokens * config.AGENT_INPUT_MICRO_USD_PER_MILLION +
-      outputTokens * config.AGENT_OUTPUT_MICRO_USD_PER_MILLION) /
+    (inputTokens * config.inputMicroUsdPerMillion +
+      outputTokens * config.outputMicroUsdPerMillion) /
       1_000_000,
   );
 }

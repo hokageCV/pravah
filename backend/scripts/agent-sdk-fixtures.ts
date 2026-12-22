@@ -56,6 +56,10 @@ export async function runAgentSdkFixtures(
       context.budget.inputUpperBound,
     );
     const payload = JSON.parse(body);
+    assert.equal(payload.model, 'gpt-6-luna');
+    assert.equal(payload.reasoning_effort, 'none');
+    assert.equal(payload.max_completion_tokens, config.AGENT_MAX_OUTPUT_TOKENS);
+    assert.equal(payload.max_tokens, undefined);
     assert.equal(payload.store, false);
     assert.equal(payload.response_format.type, 'json_schema');
     assert.equal(payload.response_format.json_schema.strict, true);

@@ -46,5 +46,12 @@ Tool arguments, results and call IDs stay out of the trace.
 From `backend/`, run `pnpm test:agent`. The suite uses temporary SQLite,
 authenticated Hono requests and a scripted OpenAI transport. It checks the
 wire messages, evidence, budget and isolation without sending user data to
-OpenAI. Live model tool choice and production database behavior remain
-unverified.
+OpenAI.
+
+On December 23, 2026, one live `gpt-6-luna` run through the authenticated
+Hono route with synthetic SQLite data requested `get_habit_summary` for
+“How did my workouts change?” The call IDs matched, the second request
+omitted tools and the answer reported three fewer logged days (3 vs. 6).
+The two calls used 781 input and 48 output tokens in total, with an estimated
+cost of $0.000103. This single run does not establish tool selection reliability
+or verify production Turso behavior.

@@ -26,6 +26,8 @@ const schema = asSchema(observationSchema);
 const outputName = 'observation';
 const output = Output.object({ schema, name: outputName });
 const providerOptions = {
+  // Luna supports Chat Completions function calls only at this setting.
+  reasoningEffort: 'none',
   store: false,
   strictJsonSchema: true,
   serviceTier: 'default',
@@ -166,7 +168,8 @@ export async function buildModelContext(
   // checks its actual request body in case the SDK's framing changes.
   const requestBytes = jsonBytes({
     model: config.AGENT_MODEL,
-    max_tokens: maxOutputTokens,
+    max_completion_tokens: maxOutputTokens,
+    reasoning_effort: providerOptions.reasoningEffort,
     response_format: {
       type: 'json_schema',
       json_schema: {
@@ -178,7 +181,7 @@ export async function buildModelContext(
     store: providerOptions.store,
     service_tier: providerOptions.serviceTier,
     messages: [
-      { role: 'system', content: instructions },
+      { role: 'developer', content: instructions },
       { role: 'user', content: requiredUser },
       ...chatPair,
     ],

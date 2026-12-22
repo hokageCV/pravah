@@ -104,14 +104,16 @@ disclosure responses use `Cache-Control: no-store`.
    Configure the key as a Worker secret named `AGENT_API_KEY`; for
    local development use the ignored `.dev.vars` file or a private env file.
    Never add the key to `[vars]`. Set `AGENT_MODEL` to
-   `gpt-4.1-mini-2025-04-14`, the only supported snapshot. Set
+   `gpt-6-luna`, the supported model. The adapter sets `reasoning_effort`
+   to `none` for [Luna function calls](https://developers.openai.com/api/docs/models/gpt-6-luna)
+   through Chat Completions. Set
    `AGENT_ENABLED=true` only when all settings are valid and reservation storage
    is ready. Missing or invalid values disable model calls.
 3. Match both price bindings to the provider's confirmed rates for the configured
    model at standard service tier. Enter amounts in **US dollars** with up to
    six decimal places, without a dollar sign. `AGENT_DAILY_BUDGET_USD=0.25`
    caps shared reservations at 25 cents per UTC day. The model prices are
-   `AGENT_INPUT_USD_PER_MILLION=0.40` and `AGENT_OUTPUT_USD_PER_MILLION=1.60`
+   `AGENT_INPUT_USD_PER_MILLION=0.10` and `AGENT_OUTPUT_USD_PER_MILLION=0.50`
    in the example. The backend converts these amounts to integer micro-USD.
    The adapter requests up to 192 output tokens in the
    example. Before each model step (no SDK retry, shared 8s example deadline),
@@ -122,8 +124,8 @@ disclosure responses use `Cache-Control: no-store`.
    not a provider invoice; verify the rates and usage if changing the SDK,
    model, format or tier. Cached-token discounts are ignored.
 
-   At the example rates the reservation is 1,946 micro-USD ($0.001946) per
-   call and the example budget is 250,000 micro-USD ($0.25), or up to 128
+   At the example rates the reservation is 506 micro-USD ($0.000506) per
+   call and the example budget is 250,000 micro-USD ($0.25), or up to 494
    admitted calls across all users per UTC day. An additional five calls per
    user per UTC day applies. Both limits are checked by one conditional
    SQLite insert on the shared primary; use the same primary and limits for

@@ -47,8 +47,8 @@ async function main() {
   const config = agentConfig(env);
   assert(config);
   assert.equal(config.dailyBudgetMicroUsd, 250_000);
-  assert.equal(config.inputMicroUsdPerMillion, 400_000);
-  assert.equal(config.outputMicroUsdPerMillion, 1_600_000);
+  assert.equal(config.inputMicroUsdPerMillion, 100_000);
+  assert.equal(config.outputMicroUsdPerMillion, 500_000);
   for (const [usd, expected] of [
     ['0.000001', 1],
     ['0.0025', 2500],
@@ -270,8 +270,8 @@ async function main() {
       { AGENT_DAILY_BUDGET_USD: '100.000001' },
       { AGENT_DAILY_BUDGET_USD: '0.1234567' },
       { AGENT_DAILY_BUDGET_USD: '1e-2' },
-      { AGENT_INPUT_USD_PER_MILLION: '0.399999' },
-      { AGENT_OUTPUT_USD_PER_MILLION: '1.599999' },
+      { AGENT_INPUT_USD_PER_MILLION: '0.099999' },
+      { AGENT_OUTPUT_USD_PER_MILLION: '0.499999' },
     ]) {
       assert.equal((await post(body, 1, { ...env, ...option })).status, 503);
     }
@@ -398,7 +398,7 @@ async function main() {
       const payload = JSON.parse(init?.body as string);
       assert.equal(payload.store, false);
       assert.equal(payload.model, config.AGENT_MODEL);
-      assert.equal(payload.max_tokens, 192);
+      assert.equal(payload.max_completion_tokens, 192);
       assert.equal(payload.service_tier, 'default');
       assert.equal(payload.response_format.type, 'json_schema');
       assert.equal(payload.response_format.json_schema.strict, true);
@@ -410,7 +410,7 @@ async function main() {
       );
       assert.equal(payload.metadata, undefined);
       assert.equal(payload.messages.length, 2);
-      assert.equal(payload.messages[0].role, 'system');
+      assert.equal(payload.messages[0].role, 'developer');
       assert.equal(payload.messages[1].role, 'user');
       assert.deepEqual(JSON.parse(payload.messages[1].content), {
         question: privateQuestion,
@@ -682,7 +682,7 @@ async function main() {
         roundTrip.finalContextBudget.inputUpperBound,
     );
     assert.equal(roundTrip.reservedMicroUsd, 2 * reserve);
-    assert.equal(roundTrip.estimatedCostMicroUsd, 414);
+    assert.equal(roundTrip.estimatedCostMicroUsd, 108);
     assert.equal(await countSinceClear(), 2);
 
     const call = {
@@ -758,7 +758,7 @@ async function main() {
     assert.equal(failedFinal?.outcome, 'provider_error');
     assert.equal(failedFinal.inputTokens, null);
     assert.equal(failedFinal.inputTokenDelta, null);
-    assert.equal(failedFinal.estimatedCostMicroUsd, 207 + reserve);
+    assert.equal(failedFinal.estimatedCostMicroUsd, 54 + reserve);
     assert.equal(failedFinal.reservedMicroUsd, 2 * reserve);
     await db.delete(agentReservations);
     calls = 0;
@@ -793,7 +793,7 @@ async function main() {
           trace.outcome === 'model' &&
           trace.inputTokens === 420 &&
           trace.outputTokens === 24 &&
-          trace.estimatedCostMicroUsd === 207 &&
+          trace.estimatedCostMicroUsd === 54 &&
           trace.reservedMicroUsd === reserve &&
           trace.promptVersion === 'habit-analysis-v2',
       ),
@@ -822,7 +822,7 @@ async function main() {
     calls = 0;
     const globalLimits = {
       ...env,
-      AGENT_DAILY_BUDGET_USD: '0.001946',
+      AGENT_DAILY_BUDGET_USD: '0.000506',
     };
     const globalRace = await Promise.all([
       post(body, 1, globalLimits),

@@ -24,13 +24,13 @@ export function fixtureEnv(databaseUrl: string) {
     DB_MIGRATING: 'false',
     AGENT_ENABLED: 'true',
     AGENT_API_KEY: 'synthetic-agent-key',
-    AGENT_MODEL: 'gpt-4.1-mini-2025-04-14',
+    AGENT_MODEL: 'gpt-6-luna',
     AGENT_TIMEOUT_MS: '1000',
     AGENT_MAX_OUTPUT_TOKENS: '192',
     AGENT_USER_DAILY_CALLS: '20',
     AGENT_DAILY_BUDGET_USD: '0.25',
-    AGENT_INPUT_USD_PER_MILLION: '0.40',
-    AGENT_OUTPUT_USD_PER_MILLION: '1.60',
+    AGENT_INPUT_USD_PER_MILLION: '0.10',
+    AGENT_OUTPUT_USD_PER_MILLION: '0.50',
   });
 }
 
@@ -129,7 +129,7 @@ export function scriptedOpenAI(content: unknown, refusal?: string) {
     id: 'synthetic-completion',
     object: 'chat.completion',
     created: 1_767_830_700,
-    model: 'gpt-4.1-mini-2025-04-14',
+    model: 'gpt-6-luna',
     choices: [
       {
         index: 0,

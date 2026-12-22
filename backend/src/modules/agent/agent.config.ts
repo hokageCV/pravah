@@ -26,13 +26,13 @@ const configSchema = z
   .object({
     AGENT_ENABLED: z.literal('true'),
     AGENT_API_KEY: z.string().trim().min(1),
-    AGENT_MODEL: z.literal('gpt-4.1-mini-2025-04-14'),
+    AGENT_MODEL: z.literal('gpt-6-luna'),
     AGENT_TIMEOUT_MS: integer(100, 15_000),
     AGENT_MAX_OUTPUT_TOKENS: integer(96, 512),
     AGENT_USER_DAILY_CALLS: integer(1, 100),
     AGENT_DAILY_BUDGET_USD: usdToMicroUsd(1),
-    AGENT_INPUT_USD_PER_MILLION: usdToMicroUsd(400_000),
-    AGENT_OUTPUT_USD_PER_MILLION: usdToMicroUsd(1_600_000),
+    AGENT_INPUT_USD_PER_MILLION: usdToMicroUsd(100_000),
+    AGENT_OUTPUT_USD_PER_MILLION: usdToMicroUsd(500_000),
   })
   .transform(
     ({

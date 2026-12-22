@@ -90,7 +90,7 @@ const envSchema = z.object({
   AGENT_MODEL: z
     .unknown()
     .optional()
-    .describe('OpenAI model ID; only gpt-4.1-mini-2025-04-14 is supported.'),
+    .describe('Model ID for the agent. Currently supports gpt-6-luna.'),
   AGENT_TIMEOUT_MS: z
     .unknown()
     .optional()
@@ -115,13 +115,13 @@ const envSchema = z.object({
     .unknown()
     .optional()
     .describe(
-      'Provider price in USD per million input tokens. Enter 0.40 for $0.40 per million.',
+      'Provider price in USD per million input tokens. Enter 0.10 for Luna at standard rates.',
     ),
   AGENT_OUTPUT_USD_PER_MILLION: z
     .unknown()
     .optional()
     .describe(
-      'Provider price in USD per million output tokens. Enter 1.60 for $1.60 per million.',
+      'Provider price in USD per million output tokens. Enter 0.50 for Luna at standard rates.',
     ),
 });
 

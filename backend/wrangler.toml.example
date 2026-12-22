@@ -23,13 +23,13 @@ BREVO_FROM_EMAIL = ''
 # Agent is off unless explicitly enabled and every setting is valid.
 # Set AGENT_API_KEY as a Worker secret (see docs/agent-phase-1.md).
 AGENT_ENABLED = 'false'
-# AGENT_MODEL = 'gpt-4.1-mini-2025-04-14'
+# AGENT_MODEL = 'gpt-6-luna'
 # AGENT_TIMEOUT_MS = '8000'
 # AGENT_MAX_OUTPUT_TOKENS = '192'
 # AGENT_USER_DAILY_CALLS = '5'
 # AGENT_DAILY_BUDGET_USD = '0.25'
-# AGENT_INPUT_USD_PER_MILLION = '0.40'
-# AGENT_OUTPUT_USD_PER_MILLION = '1.60'
+# AGENT_INPUT_USD_PER_MILLION = '0.10'
+# AGENT_OUTPUT_USD_PER_MILLION = '0.50'
 
 [env.dev.vars]
 JWT_SECRET = ''

@@ -113,5 +113,15 @@ reads and three generations. The retry path added a provider error and
 102 ms of backoff. Runtime logs excluded the synthetic tokens, questions,
 habit names and provider error text. Costs use the example rates and count
 unknown usage at the full reservation. These timings include local storage
-and simulated transport. Live OpenAI latency, provider billing and production
-Turso behavior remain unverified.
+and simulated transport.
+
+## Live provider check
+
+On December 23, 2026, one authenticated local Hono run used synthetic
+SQLite data and live `gpt-6-luna`. Searching for “workout” returned two
+owned choices and excluded another user's matching habit. After selection,
+“How did my workouts change?” triggered `get_habit_summary`, followed by a
+tools-disabled answer: “3 fewer logged days in the recent window (3 vs. 6).”
+Both OpenAI requests returned HTTP 200. The handler took 3,808 ms, with
+784 input and 48 output tokens in total ($0.000103 estimated). One run
+does not establish reliability, actual billing or production latency.

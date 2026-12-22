@@ -2,7 +2,11 @@ import { Hono } from 'hono';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import type { AppBindings } from '@/lib/types';
 import { currentUser } from '@/middlewares/auth';
-import { analyzeHabit, disclosure } from './agent.controllers';
+import {
+  analyzeHabit,
+  disclosure,
+  findHabitMatches,
+} from './agent.controllers';
 
 export function createAgentRoutes(
   dependencies?: Parameters<typeof analyzeHabit>[0],
@@ -19,6 +23,7 @@ export function createAgentRoutes(
       await next();
     })
     .get('/disclosure', (c) => c.json(disclosure))
+    .post('/matches', currentUser(), findHabitMatches)
     .post('/analysis', currentUser(), analyzeHabit(dependencies));
 }
 

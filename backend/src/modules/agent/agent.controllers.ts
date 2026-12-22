@@ -6,11 +6,15 @@ import type { AppBindings } from '@/lib/types';
 import { reserveModelCall } from './agent.admission';
 import { type AgentConfig, agentConfig, estimatedCost } from './agent.config';
 import { buildHabitContext, modelFacts } from './agent.context';
+import { matchHabits, matchInput } from './agent.matches';
 import { type AgentModel, createAgentModel } from './agent.model';
 import {
+  type AgentToolRecord,
   buildModelContext,
   type ModelContext,
   promptVersion,
+  validAgentToolBatch,
+  validAgentToolCall,
 } from './agent.model-context';
 import { groundObservation, renderAnalysis } from './agent.observations';
 import { dispatchAgentTool } from './agent.tools';
@@ -26,7 +30,7 @@ export const disclosure = {
   sends: [
     'The question you enter, as text. Leave out personal details you do not want to share.',
     'For the two preceding seven-day windows: the number of dates since habit creation in each window, the number of logged dates, and the number of dates at each level (A, B and C).',
-    'Pravah’s analysis instructions, read-only tool definitions and expected response format. A second call may repeat the question and include the tool request and result for this same habit.',
+    'Pravah’s analysis instructions, read-only tool definitions and expected response format. A second call may repeat the question and include tool requests and results for this same habit.',
   ],
   excludes:
     'Pravah does not attach your account or habit identifiers, name, description, goal details, creation timestamp, calendar dates, individual log entries or other habits.',
@@ -52,7 +56,7 @@ const analysisInput = z.strictObject({
   disclosureVersion: z.literal(disclosure.version),
 });
 
-async function readAnalysisBody(request: Request) {
+async function readAgentBody<T>(request: Request, schema: z.ZodType<T>) {
   const contentType = request.headers.get('content-type')?.split(';', 1)[0];
   const encoding = request.headers.get('content-encoding');
   if (
@@ -88,7 +92,7 @@ async function readAnalysisBody(request: Request) {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(
       buffer.subarray(0, size),
     );
-    const input = analysisInput.safeParse(JSON.parse(text));
+    const input = schema.safeParse(JSON.parse(text));
     return input.success
       ? ({ status: 'valid', input: input.data } as const)
       : ({ status: 'invalid' } as const);
@@ -97,6 +101,28 @@ async function readAnalysisBody(request: Request) {
   } finally {
     deadline.removeEventListener('abort', cancel);
     reader.releaseLock();
+  }
+}
+
+export async function findHabitMatches(c: Context<AppBindings>) {
+  if (!agentConfig(c.env))
+    return c.json(
+      { error: 'Habit analysis is unavailable' },
+      HttpStatusCodes.SERVICE_UNAVAILABLE,
+    );
+  const body = await readAgentBody(c.req.raw, matchInput);
+  if (body.status !== 'valid')
+    return c.json(
+      { error: 'Invalid habit search' },
+      HttpStatusCodes.BAD_REQUEST,
+    );
+  const db = createDb(c.env);
+  try {
+    return c.json(
+      await matchHabits(db, c.get('currentUser').id, body.input.name),
+    );
+  } finally {
+    db.$client.close();
   }
 }
 
@@ -150,7 +176,9 @@ function recordUsage(
   trace.reservedMicroUsd = (trace.reservedMicroUsd ?? 0) + reservation;
   // A failed call or incomplete usage retains at least its full reservation.
   const cost =
-    (result.status === 'output' || result.status === 'tool_call') &&
+    (result.status === 'output' ||
+      result.status === 'tool_call' ||
+      result.status === 'tool_calls') &&
     input !== null &&
     output !== null
       ? estimatedCost(config, input, output)
@@ -200,7 +228,7 @@ export function analyzeHabit({
         );
       }
 
-      const body = await readAnalysisBody(c.req.raw);
+      const body = await readAgentBody(c.req.raw, analysisInput);
       if (body.status === 'unsupported') {
         telemetry.outcome = 'unsupported_input';
         return c.json(
@@ -290,40 +318,58 @@ export function analyzeHabit({
       };
       try {
         let result = await callModel(modelContext);
-        if (result.status === 'tool_call') {
+        if (result.status === 'tool_call' || result.status === 'tool_calls') {
           if (
             (result.usage?.inputTokens ?? 0) >
               modelContext.budget.inputReserve ||
             (result.usage?.outputTokens ?? 0) > config.AGENT_MAX_OUTPUT_TOKENS
           )
             return fallback('usage_overflow');
-          const { call } = result;
-          const read = await dispatchAgentTool(
-            database,
-            { userId, habitId, now: asOf },
-            call.name,
-            call.input,
-          );
-          if (read.error) return fallback(read.error);
-          // A concurrent edit must not mix two versions of the evidence.
-          if (
-            read.habits?.length === 0 ||
-            (read.summary &&
-              JSON.stringify(read.summary) !==
-                JSON.stringify(modelFacts(facts)))
-          )
-            return fallback('habit_changed');
+          const calls =
+            result.status === 'tool_call' ? [result.call] : result.calls;
+          if (!validAgentToolBatch(calls)) return fallback('invalid_output');
+          const records: AgentToolRecord[] = [];
+          const seen = new Set<string>();
+          for (const call of calls) {
+            if (deadline.aborted) return fallback('timeout');
+            if (validAgentToolCall(call)) {
+              const key = `${call.name}:${JSON.stringify(call.input)}`;
+              if (seen.has(key)) {
+                records.push({ call, result: { error: 'duplicate_request' } });
+                continue;
+              }
+              seen.add(key);
+            }
+            const read = await dispatchAgentTool(
+              database,
+              { userId, habitId, now: asOf },
+              call.name,
+              call.input,
+            );
+            if (deadline.aborted) return fallback('timeout');
+            if (read.error && calls.length === 1) return fallback(read.error);
+            // A concurrent edit must not mix two versions of the evidence.
+            if (
+              read.habits?.length === 0 ||
+              (read.summary &&
+                JSON.stringify(read.summary) !==
+                  JSON.stringify(modelFacts(facts)))
+            )
+              return fallback('habit_changed');
+            records.push({ call, result: read });
+          }
           const final = await buildModelContext(
             config,
             question,
             facts,
             {},
-            { call, result: read },
+            records,
           );
           telemetry.finalContextBudget = final.budget;
           if (final.status === 'overflow') return fallback('context_overflow');
           result = await callModel(final);
-          if (result.status === 'tool_call') return fallback('invalid_output');
+          if (result.status === 'tool_call' || result.status === 'tool_calls')
+            return fallback('invalid_output');
         }
         if (
           result.status === 'limited' ||

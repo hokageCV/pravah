@@ -15,6 +15,8 @@ import {
   type AgentToolCall,
   inputFramingOverhead,
   type ModelContext,
+  maxToolCallsPerStep,
+  validAgentToolBatch,
   validAgentToolCall,
 } from './agent.model-context';
 
@@ -28,6 +30,7 @@ type AgentUsage = {
 
 type ModelResult = (
   | { status: 'tool_call'; call: AgentToolCall }
+  | { status: 'tool_calls'; calls: AgentToolCall[] }
   | { status: 'output'; output: unknown }
   | { status: 'refusal' | 'timeout' | 'invalid_output' | 'provider_error' }
 ) & { usage?: AgentUsage };
@@ -48,11 +51,12 @@ const wireChoice = z.object({
             z.object({
               id: z.string(),
               function: z.object({
-                arguments: z.string().max(256).trim().min(1),
+                name: z.string(),
+                arguments: z.string(),
               }),
             }),
           )
-          .max(1)
+          .max(maxToolCallsPerStep)
           .nullish(),
       }),
     }),
@@ -90,26 +94,25 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
       const messages: ModelMessage[] = [
         { role: 'user', content: content.user },
       ];
-      if (content.pair) {
-        const { call, result } = content.pair;
-        const { id: toolCallId, name: toolName, input } = call;
-        messages.push(
-          {
-            role: 'assistant',
-            content: [{ type: 'tool-call', toolCallId, toolName, input }],
-          },
-          {
-            role: 'tool',
-            content: [
-              {
-                type: 'tool-result',
-                toolCallId,
-                toolName,
-                output: { type: 'text', value: result },
-              },
-            ],
-          },
-        );
+      if (content.records) {
+        messages.push({
+          role: 'assistant',
+          content: content.records.map(({ call }) => ({
+            type: 'tool-call',
+            toolCallId: call.id,
+            toolName: call.name,
+            input: call.input,
+          })),
+        });
+        messages.push({
+          role: 'tool',
+          content: content.records.map(({ call, result }) => ({
+            type: 'tool-result',
+            toolCallId: call.id,
+            toolName: call.name,
+            output: { type: 'text', value: result },
+          })),
+        });
       }
       const result = await generateText({
         model: wrapLanguageModel({
@@ -137,7 +140,7 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
         providerOptions: {
           openai: {
             ...content.providerOptions,
-            parallelToolCalls: content.tools ? false : undefined,
+            parallelToolCalls: content.tools ? true : undefined,
           },
         },
         experimental_telemetry: { isEnabled: false },
@@ -158,29 +161,45 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
       if (refused) return { status: 'refusal', usage };
       if (!wire?.success) return { status: 'invalid_output', usage };
       if (result.finishReason === 'tool-calls') {
-        const [request] = result.toolCalls;
         const choice = wire.data.choices[0];
-        const wireCall = choice.message.tool_calls?.[0];
+        const wireCalls = choice.message.tool_calls;
         if (
           !content.tools ||
           !usage ||
           choice.finish_reason !== 'tool_calls' ||
-          result.toolCalls.length !== 1 ||
-          !request ||
-          request.dynamic ||
-          request.providerExecuted ||
-          result.text.length ||
-          wireCall?.id !== request.toolCallId
+          !wireCalls ||
+          !validAgentToolBatch(wireCalls) ||
+          result.toolCalls.length !== wireCalls.length ||
+          result.text.length
         )
           return { status: 'invalid_output', usage };
-        const call = {
-          id: request.toolCallId,
-          name: request.toolName,
-          input: request.input,
-        };
-        return validAgentToolCall(call)
-          ? { status: 'tool_call', call, usage }
-          : { status: 'invalid_output', usage };
+        const calls: AgentToolCall[] = [];
+        for (const [index, wireCall] of wireCalls.entries()) {
+          const request = result.toolCalls[index];
+          const { name, arguments: args } = wireCall.function;
+          if (
+            !request ||
+            request.providerExecuted ||
+            request.toolCallId !== wireCall.id ||
+            request.toolName !== name
+          )
+            return { status: 'invalid_output', usage };
+          calls.push({
+            id: wireCall.id,
+            name,
+            // Blank input can be accepted by the SDK for an empty schema.
+            input:
+              request.dynamic || args.length > 256 || !args.trim()
+                ? undefined
+                : request.input,
+          });
+        }
+        const [call] = calls;
+        if (calls.length === 1)
+          return validAgentToolCall(call)
+            ? { status: 'tool_call', call, usage }
+            : { status: 'invalid_output', usage };
+        return { status: 'tool_calls', calls, usage };
       }
       if (result.finishReason !== 'stop' || result.toolCalls.length)
         return { status: 'invalid_output', usage };

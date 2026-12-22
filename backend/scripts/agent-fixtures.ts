@@ -38,6 +38,7 @@ import {
   scriptedOpenAI,
   seedAgentFixtures,
 } from './agent-fixture-data';
+import { runMatchFixtures } from './agent-match-fixtures';
 import { runAgentToolFixtures } from './agent-tool-fixtures';
 
 async function main() {
@@ -107,9 +108,10 @@ async function main() {
     actor: number | null = 1,
     bindings = env,
     override: RequestInit = {},
+    path = '/agent/analysis',
   ) {
     return app.request(
-      '/agent/analysis',
+      path,
       {
         method: 'POST',
         body: JSON.stringify(input),
@@ -130,6 +132,11 @@ async function main() {
   try {
     await migrate(db, { migrationsFolder: 'src/db/migrations' });
     await seedAgentFixtures(db);
+    await runMatchFixtures(db, async (input, actor) =>
+      post(input, actor, env, {}, '/agent/matches'),
+    );
+    assert.equal(calls, 0);
+    assert.equal(await countSinceClear(), 0);
     await runAgentToolFixtures(db);
 
     const direct = await buildHabitContext(db, 1, 10, clock());
@@ -629,7 +636,15 @@ async function main() {
     );
     const beforeGoals = await db.select().from(goals);
     const workout = { ...body, question: 'How did my workouts change?' };
-    const requestTool = async () => {
+    const summaryRequest = {
+      id: 'call_workout',
+      type: 'function',
+      function: {
+        name: 'get_habit_summary',
+        arguments: '{"habit":"selected"}',
+      },
+    };
+    const requestTools = async (toolCalls = [summaryRequest]) => {
       const reply = await scriptedOpenAI(null).json<{ choices: unknown[] }>();
       reply.choices = [
         {
@@ -638,16 +653,7 @@ async function main() {
           message: {
             role: 'assistant',
             content: null,
-            tool_calls: [
-              {
-                id: 'call_workout',
-                type: 'function',
-                function: {
-                  name: 'get_habit_summary',
-                  arguments: '{"habit":"selected"}',
-                },
-              },
-            ],
+            tool_calls: toolCalls,
           },
         },
       ];
@@ -657,7 +663,7 @@ async function main() {
     script = createAgentModel(async (_url, init) => {
       exchange.push(String(init?.body));
       return exchange.length === 1
-        ? requestTool()
+        ? requestTools()
         : scriptedOpenAI(JSON.stringify(fewerOutput));
     });
     const changed = await (await post(workout)).json<Analysis>();
@@ -684,6 +690,58 @@ async function main() {
     assert.equal(roundTrip.reservedMicroUsd, 2 * reserve);
     assert.equal(roundTrip.estimatedCostMicroUsd, 108);
     assert.equal(await countSinceClear(), 2);
+
+    const listRequest = {
+      id: 'call_second',
+      type: 'function',
+      function: { name: 'list_my_habits', arguments: '{}' },
+    };
+    for (const [second, expected] of [
+      [listRequest, { habits: ['selected'] }],
+      [
+        {
+          ...listRequest,
+          function: { name: 'list_my_habits', arguments: '{"habitId":11}' },
+        },
+        { error: 'invalid_arguments' },
+      ],
+      [
+        { ...listRequest, function: summaryRequest.function },
+        { error: 'duplicate_request' },
+      ],
+    ] as const) {
+      const previousReservations = await countSinceClear();
+      const payloads: string[] = [];
+      script = createAgentModel(async (_url, init) => {
+        payloads.push(String(init?.body));
+        return payloads.length === 1
+          ? requestTools([summaryRequest, second])
+          : scriptedOpenAI(JSON.stringify(fewerOutput));
+      });
+      assert.deepEqual(await (await post(workout)).json<Analysis>(), answer);
+      assert.equal(payloads.length, 2);
+      assert.equal(await countSinceClear(), previousReservations + 2);
+      const followup = JSON.parse(payloads[1]);
+      assert.equal(followup.tools, undefined);
+      assert.deepEqual(
+        followup.messages[2].tool_calls.map(({ id }: { id: string }) => id),
+        [summaryRequest.id, second.id],
+      );
+      assert.deepEqual(followup.messages.slice(3), [
+        {
+          role: 'tool',
+          tool_call_id: summaryRequest.id,
+          content: JSON.stringify({ summary: modelFacts(direct.facts) }),
+        },
+        {
+          role: 'tool',
+          tool_call_id: second.id,
+          content: JSON.stringify(expected),
+        },
+      ]);
+      assert(!payloads[1].includes('habitId'));
+      assert(!payloads.join('').includes(privateHabitText));
+    }
 
     const call = {
       id: 'call_workout',
@@ -795,7 +853,7 @@ async function main() {
           trace.outputTokens === 24 &&
           trace.estimatedCostMicroUsd === 54 &&
           trace.reservedMicroUsd === reserve &&
-          trace.promptVersion === 'habit-analysis-v2',
+          trace.promptVersion === 'habit-analysis-v3',
       ),
     );
 

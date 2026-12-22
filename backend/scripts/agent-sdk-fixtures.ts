@@ -9,6 +9,7 @@ import {
 } from '../src/modules/agent/agent.context';
 import { createAgentModel } from '../src/modules/agent/agent.model';
 import {
+  type AgentToolRecord,
   buildModelContext,
   inputFramingOverhead,
   type ModelContext,
@@ -21,7 +22,7 @@ export async function runAgentSdkFixtures(
   facts: HabitFacts,
 ) {
   const question = 'What changed? "\né🏋️';
-  assert.equal(promptVersion, 'habit-analysis-v2');
+  assert.equal(promptVersion, 'habit-analysis-v3');
   const initial = await buildModelContext(
     config,
     question,
@@ -73,7 +74,7 @@ export async function runAgentSdkFixtures(
   );
   const usage = { inputTokens: 420, outputTokens: 24 };
   assert.deepEqual(direct, { status: 'output', output: fewerOutput, usage });
-  assert.equal(initialPayload.parallel_tool_calls, false);
+  assert.equal(initialPayload.parallel_tool_calls, true);
   assert.equal(initialPayload.tool_choice, 'auto');
   assert.match(
     initialPayload.messages[0].content,
@@ -158,30 +159,29 @@ export async function runAgentSdkFixtures(
   assert.deepEqual(requested, { status: 'tool_call', call, usage });
   const listCall = {
     ...wireCall,
+    id: 'call_List-2',
     function: { name: 'list_my_habits', arguments: '{}' },
   };
+  const list = { id: listCall.id, name: 'list_my_habits', input: {} };
   assert.deepEqual((await run(initial, toolResponse([listCall]))).result, {
     status: 'tool_call',
-    call: { id: wireCall.id, name: 'list_my_habits', input: {} },
+    call: list,
     usage,
   });
+  assert.deepEqual(
+    (await run(initial, toolResponse([wireCall, listCall]))).result,
+    { status: 'tool_calls', calls: [call, list], usage },
+  );
 
   const turn = { call, result: { summary: modelFacts(facts) } };
-  const final = await buildModelContext(config, question, facts, {}, turn);
+  const final = await buildModelContext(config, question, facts, {}, [turn]);
   assert.equal(final.status, 'ready');
   assert.equal(final.budget.sections.toolRecords.included, 1);
   assert.equal(
     (
-      await buildModelContext(
-        config,
-        question,
-        facts,
-        {},
-        {
-          ...turn,
-          call: { ...call, id: '' },
-        },
-      )
+      await buildModelContext(config, question, facts, {}, [
+        { ...turn, call: { ...call, id: '' } },
+      ])
     ).status,
     'overflow',
   );
@@ -211,6 +211,93 @@ export async function runAgentSdkFixtures(
       content: JSON.stringify(turn.result),
     },
   ]);
+  const batch: AgentToolRecord[] = [
+    turn,
+    { call: list, result: { habits: ['selected'] } },
+  ];
+  const batchFinal = await buildModelContext(
+    config,
+    question,
+    facts,
+    {},
+    batch,
+  );
+  assert.equal(batchFinal.status, 'ready');
+  assert.equal(batchFinal.budget.sections.toolRecords.included, 2);
+  const { result: batchResult, payload: batchPayload } = await run(
+    batchFinal,
+    directResponse,
+  );
+  assert.deepEqual(batchResult, direct);
+  assert.equal(batchPayload.tools, undefined);
+  assert.deepEqual(batchPayload.messages.slice(2), [
+    {
+      role: 'assistant',
+      content: null,
+      tool_calls: [wireCall, listCall].map((request) => ({
+        ...request,
+        function: {
+          ...request.function,
+          arguments: JSON.stringify(JSON.parse(request.function.arguments)),
+        },
+      })),
+    },
+    ...batch.map(({ call, result }) => ({
+      role: 'tool',
+      tool_call_id: call.id,
+      content: JSON.stringify(result),
+    })),
+  ]);
+
+  const rejectedName = 'invented_private_tool';
+  for (const { name, args, error, safeName } of [
+    {
+      name: rejectedName,
+      args: '{"private":"invented argument"}',
+      error: 'unknown_tool',
+      safeName: 'rejected_tool',
+    },
+    ...['', '{', '{"habit":"private habit"}', `{}${' '.repeat(255)}`].map(
+      (args) => ({
+        name: list.name,
+        args,
+        error: 'invalid_arguments' as const,
+        safeName: list.name,
+      }),
+    ),
+  ] as const) {
+    const { result } = await run(
+      initial,
+      toolResponse([
+        wireCall,
+        { ...listCall, function: { name, arguments: args } },
+      ]),
+    );
+    assert.deepEqual(result, {
+      status: 'tool_calls',
+      calls: [call, { id: list.id, name, input: undefined }],
+      usage,
+    });
+    assert.equal(result.status, 'tool_calls');
+    const [, rejected] = result.calls;
+    assert(rejected);
+    const rejection = await buildModelContext(config, question, facts, {}, [
+      turn,
+      { call: rejected, result: { error } },
+    ]);
+    assert.equal(rejection.status, 'ready');
+    const { payload } = await run(rejection, directResponse);
+    assert.deepEqual(payload.messages[2].tool_calls[1], {
+      id: list.id,
+      type: 'function',
+      function: { name: safeName, arguments: '{}' },
+    });
+    assert.deepEqual(payload.messages[4], {
+      role: 'tool',
+      tool_call_id: list.id,
+      content: JSON.stringify({ error }),
+    });
+  }
   const invalid = { status: 'invalid_output', usage };
   assert.deepEqual(
     (await run(final, toolResponse([wireCall]))).result,
@@ -218,7 +305,9 @@ export async function runAgentSdkFixtures(
   );
   for (const response of [
     toolResponse([]),
-    toolResponse([wireCall, listCall]),
+    toolResponse([wireCall, { ...listCall, id: wireCall.id }]),
+    toolResponse([wireCall, { ...listCall, id: undefined }]),
+    toolResponse([wireCall, listCall, { ...listCall, id: 'call_third' }]),
     toolResponse([wireCall], null, 'tool_calls', 2),
     toolResponse([wireCall], ' '),
     toolResponse([wireCall], JSON.stringify(fewerOutput), 'stop'),
@@ -249,7 +338,8 @@ export async function runAgentSdkFixtures(
 
   for (const [mode, context] of [
     ['initial', initial],
-    [turn, final],
+    [[turn], final],
+    [batch, batchFinal],
   ] as const) {
     const padded =
       question + 'x'.repeat(inputTokenReserve - context.budget.inputUpperBound);

@@ -1,5 +1,9 @@
 # Inspecting habit coach context
 
+This describes the Phase 2 baseline. [Phase 3](agent-phase-3.md) updates
+the disclosure, prompt and context versions, and budgets actual SDK tool
+definitions and the final call separately.
+
 The [analysis endpoint](agent-phase-1.md) still accepts one question and one
 owned habit. The consent disclosure, database schema and Worker settings are
 unchanged.

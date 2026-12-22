@@ -8,6 +8,7 @@ import {
   modelFacts,
 } from '../src/modules/agent/agent.context';
 import { buildModelContext } from '../src/modules/agent/agent.model-context';
+import { runAgentSdkFixtures } from './agent-sdk-fixtures';
 
 export async function runAgentContextFixtures(
   config: AgentConfig,
@@ -20,7 +21,7 @@ export async function runAgentContextFixtures(
     baseline.content.user,
     JSON.stringify({ question, facts: modelFacts(facts) }),
   );
-  assert.equal(baseline.budget.contextFormatVersion, 'habit-context-v1');
+  assert.equal(baseline.budget.contextFormatVersion, 'habit-context-v2');
   assert.deepEqual(baseline.budget.exclusions, {
     outOfWindowLogs: 'outside_analysis_windows',
     individualLogs: 'aggregated_into_window_counts',
@@ -151,4 +152,5 @@ export async function runAgentContextFixtures(
     excessDefinitions.budget.sections.toolDefinitions.rejectionReason,
     'record_limit',
   );
+  await runAgentSdkFixtures(config, facts);
 }

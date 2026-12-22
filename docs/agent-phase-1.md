@@ -2,7 +2,8 @@
 
 The Worker can compare the recorded dates for one habit owned by the signed-in
 user. It reads habit data and writes only model-admission reservations. There
-are no goal changes, coaching history, tools, or background model calls.
+are no goal changes, coaching history or background model calls. See
+[Phase 3](agent-phase-3.md) for the optional read-only tool call.
 
 ## Consent and API
 
@@ -20,7 +21,7 @@ are no goal changes, coaching history, tools, or background model calls.
      "habitId": 42,
      "question": "I've been struggling to stay consistent with workouts lately. What should I change?",
      "consent": true,
-     "disclosureVersion": "habit-analysis-openai-v1"
+      "disclosureVersion": "habit-analysis-openai-v2"
    }
    ```
 
@@ -110,7 +111,7 @@ disclosure responses use `Cache-Control: no-store`.
    model at standard service tier. Values are **micro-USD per million tokens**;
    example values `400000` and `1600000` represent $0.40 input and $1.60 output
    per million tokens. The adapter requests up to 192 output tokens in the
-   example. Before the one model step (no SDK retry, 8s deadline in the example),
+   example. Before each model step (no SDK retry, shared 8s example deadline),
    the Worker reserves 4,096 input tokens plus the configured output cap at
    full rates. The adapter bounds the byte length of the actual outbound JSON
    and leaves 1,024 tokens of margin for provider framing. This is a

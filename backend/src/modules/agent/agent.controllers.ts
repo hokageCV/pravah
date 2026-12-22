@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { createDb } from '@/db';
 import type { AppBindings } from '@/lib/types';
 import { reserveModelCall } from './agent.admission';
-import { agentConfig, estimatedCost } from './agent.config';
-import { buildHabitContext } from './agent.context';
+import { type AgentConfig, agentConfig, estimatedCost } from './agent.config';
+import { buildHabitContext, modelFacts } from './agent.context';
 import { type AgentModel, createAgentModel } from './agent.model';
 import {
   buildModelContext,
@@ -13,19 +13,20 @@ import {
   promptVersion,
 } from './agent.model-context';
 import { groundObservation, renderAnalysis } from './agent.observations';
+import { dispatchAgentTool } from './agent.tools';
 
 const maxBodyBytes = 2048;
 const maxQuestionBytes = 800;
 const bodyTimeoutMs = 5_000;
 const disclosurePath = '/agent/disclosure';
 export const disclosure = {
-  version: 'habit-analysis-openai-v1',
+  version: 'habit-analysis-openai-v2',
   provider: 'OpenAI',
   purpose: 'Analyze the recent logging pattern for one habit.',
   sends: [
     'The question you enter, as text. Leave out personal details you do not want to share.',
     'For the two preceding seven-day windows: the number of dates since habit creation in each window, the number of logged dates, and the number of dates at each level (A, B and C).',
-    'Pravah’s fixed analysis instructions and the expected response format.',
+    'Pravah’s analysis instructions, read-only tool definitions and expected response format. A second call may repeat the question and include the tool request and result for this same habit.',
   ],
   excludes:
     'Pravah does not attach your account or habit identifiers, name, description, goal details, creation timestamp, calendar dates, individual log entries or other habits.',
@@ -104,6 +105,7 @@ export type AgentTrace = {
   model: string | null;
   promptVersion: string;
   contextBudget: ModelContext['budget'] | null;
+  finalContextBudget: ModelContext['budget'] | null;
   latencyMs: number;
   inputTokens: number | null;
   inputTokenDelta: number | null;
@@ -112,6 +114,53 @@ export type AgentTrace = {
   reservedMicroUsd: number | null;
   outcome: string;
 };
+
+function recordUsage(
+  trace: AgentTrace,
+  config: AgentConfig,
+  budget: ModelContext['budget'],
+  reservation: number,
+  result: Awaited<ReturnType<AgentModel>>,
+) {
+  const { inputTokens, outputTokens } = result.usage ?? {};
+  const input =
+    inputTokens !== undefined &&
+    Number.isSafeInteger(inputTokens) &&
+    inputTokens > 0
+      ? inputTokens
+      : null;
+  const output =
+    outputTokens !== undefined &&
+    Number.isSafeInteger(outputTokens) &&
+    outputTokens >= 0
+      ? outputTokens
+      : null;
+  // Never report a partial token count as the whole run's usage.
+  const first = trace.reservedMicroUsd === null;
+  function total(previous: number | null, current: number | null) {
+    if (first || current === null) return current;
+    return previous === null ? null : previous + current;
+  }
+  trace.inputTokens = total(trace.inputTokens, input);
+  trace.outputTokens = total(trace.outputTokens, output);
+  trace.inputTokenDelta = total(
+    trace.inputTokenDelta,
+    input === null ? null : input - budget.inputUpperBound,
+  );
+  trace.reservedMicroUsd = (trace.reservedMicroUsd ?? 0) + reservation;
+  // A failed call or incomplete usage retains at least its full reservation.
+  const cost =
+    (result.status === 'output' || result.status === 'tool_call') &&
+    input !== null &&
+    output !== null
+      ? estimatedCost(config, input, output)
+      : estimatedCost(
+          config,
+          Math.max(budget.inputReserve, input ?? 0),
+          Math.max(config.AGENT_MAX_OUTPUT_TOKENS, output ?? 0),
+        );
+  trace.estimatedCostMicroUsd = (trace.estimatedCostMicroUsd ?? 0) + cost;
+}
 
 export function analyzeHabit({
   now = () => new Date(),
@@ -131,6 +180,7 @@ export function analyzeHabit({
       model: config?.AGENT_OPENAI_MODEL ?? null,
       promptVersion,
       contextBudget: null,
+      finalContextBudget: null,
       latencyMs: 0,
       inputTokens: null,
       inputTokenDelta: null,
@@ -186,7 +236,8 @@ export function analyzeHabit({
       const { habitId, question } = body.input;
       const userId = c.get('currentUser').id;
       db = createDb(c.env);
-      const context = await buildHabitContext(db, userId, habitId, now());
+      const asOf = now();
+      const context = await buildHabitContext(db, userId, habitId, asOf);
       telemetry.outcome = context.status;
       if (context.status === 'not_found')
         return c.json({ error: 'Habit not found' }, HttpStatusCodes.NOT_FOUND);
@@ -194,7 +245,13 @@ export function analyzeHabit({
         return c.json({ source: 'unavailable', reason: context.status });
 
       const { facts } = context;
-      const modelContext = await buildModelContext(config, question, facts);
+      const modelContext = await buildModelContext(
+        config,
+        question,
+        facts,
+        {},
+        'initial',
+      );
       telemetry.contextBudget = modelContext.budget;
       if (modelContext.status === 'overflow') {
         telemetry.outcome = 'context_overflow';
@@ -204,71 +261,82 @@ export function analyzeHabit({
         );
       }
 
-      let reservation: number | null;
-      try {
-        reservation = await reserveModelCall(db, config, userId);
-      } catch {
-        telemetry.outcome = 'admission_unavailable';
-        return c.json(
-          { source: 'facts', ...renderAnalysis(facts) },
-          HttpStatusCodes.SERVICE_UNAVAILABLE,
-        );
-      }
-      if (reservation === null) {
-        telemetry.outcome = 'limited';
-        return c.json(
-          { source: 'facts', ...renderAnalysis(facts) },
-          HttpStatusCodes.TOO_MANY_REQUESTS,
-        );
-      }
-      telemetry.reservedMicroUsd = reservation;
-      telemetry.estimatedCostMicroUsd = reservation;
+      const database = db;
+      const deadline = AbortSignal.timeout(config.AGENT_TIMEOUT_MS);
+      const callModel = async (step: ModelContext) => {
+        if (deadline.aborted) return { status: 'timeout' } as const;
+        let reservation: number | null;
+        try {
+          reservation = await reserveModelCall(database, config, userId);
+        } catch {
+          return { status: 'admission_unavailable' } as const;
+        }
+        if (reservation === null) return { status: 'limited' } as const;
+        let result: Awaited<ReturnType<AgentModel>>;
+        try {
+          result = deadline.aborted
+            ? { status: 'timeout' }
+            : await model(config, step.content, deadline);
+        } catch {
+          result = { status: 'provider_error' };
+        }
+        recordUsage(telemetry, config, step.budget, reservation, result);
+        return deadline.aborted ? ({ status: 'timeout' } as const) : result;
+      };
 
+      const fallback = (reason: string) => {
+        telemetry.outcome = reason;
+        return c.json({ source: 'facts', ...renderAnalysis(facts) });
+      };
       try {
-        const result = await model(config, modelContext.content);
-        const { inputTokens, outputTokens } = result.usage ?? {};
-        // A nonempty request cannot have used zero input tokens.
-        if (
-          inputTokens !== undefined &&
-          Number.isSafeInteger(inputTokens) &&
-          inputTokens > 0
-        ) {
-          telemetry.inputTokens = inputTokens;
-          telemetry.inputTokenDelta =
-            inputTokens - modelContext.budget.inputUpperBound;
+        let result = await callModel(modelContext);
+        if (result.status === 'tool_call') {
+          if (
+            (result.usage?.inputTokens ?? 0) >
+              modelContext.budget.inputReserve ||
+            (result.usage?.outputTokens ?? 0) > config.AGENT_MAX_OUTPUT_TOKENS
+          )
+            return fallback('usage_overflow');
+          const { call } = result;
+          const read = await dispatchAgentTool(
+            database,
+            { userId, habitId, now: asOf },
+            call.name,
+            call.input,
+          );
+          if (read.error) return fallback(read.error);
+          // A concurrent edit must not mix two versions of the evidence.
+          if (
+            read.habits?.length === 0 ||
+            (read.summary &&
+              JSON.stringify(read.summary) !==
+                JSON.stringify(modelFacts(facts)))
+          )
+            return fallback('habit_changed');
+          const final = await buildModelContext(
+            config,
+            question,
+            facts,
+            {},
+            { call, result: read },
+          );
+          telemetry.finalContextBudget = final.budget;
+          if (final.status === 'overflow') return fallback('context_overflow');
+          result = await callModel(final);
+          if (result.status === 'tool_call') return fallback('invalid_output');
         }
         if (
-          outputTokens !== undefined &&
-          Number.isSafeInteger(outputTokens) &&
-          outputTokens >= 0
-        )
-          telemetry.outputTokens = outputTokens;
-        if (
-          result.status === 'output' &&
-          telemetry.inputTokens !== null &&
-          telemetry.outputTokens !== null
+          result.status === 'limited' ||
+          result.status === 'admission_unavailable'
         ) {
-          telemetry.estimatedCostMicroUsd = estimatedCost(
-            config,
-            telemetry.inputTokens,
-            telemetry.outputTokens,
-          );
-        } else {
-          // Incomplete usage or a provider failure cannot lower the cost
-          // below the reservation. Still account for any validated overage.
-          telemetry.estimatedCostMicroUsd = estimatedCost(
-            config,
-            Math.max(
-              modelContext.budget.inputReserve,
-              telemetry.inputTokens ?? 0,
-            ),
-            Math.max(
-              modelContext.content.maxOutputTokens,
-              telemetry.outputTokens ?? 0,
-            ),
+          telemetry.outcome = result.status;
+          return c.json(
+            { source: 'facts', ...renderAnalysis(facts) },
+            result.status === 'limited'
+              ? HttpStatusCodes.TOO_MANY_REQUESTS
+              : HttpStatusCodes.SERVICE_UNAVAILABLE,
           );
         }
-
         if (result.status === 'output') {
           const grounded = groundObservation(facts, result.output);
           if (grounded) {
@@ -278,14 +346,12 @@ export function analyzeHabit({
               ...renderAnalysis(facts, grounded.clarification),
             });
           }
-          telemetry.outcome = 'ungrounded_output';
-        } else {
-          telemetry.outcome = result.status;
+          return fallback('ungrounded_output');
         }
+        return fallback(result.status);
       } catch {
-        telemetry.outcome = 'provider_error';
+        return fallback('provider_error');
       }
-      return c.json({ source: 'facts', ...renderAnalysis(facts) });
     } catch {
       telemetry.outcome = 'unavailable';
       return c.json(

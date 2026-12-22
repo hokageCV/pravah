@@ -31,3 +31,87 @@ to `POST /agent/analysis`. Ownership is checked again. Keep the search string
 and candidate list out of the question; the question itself goes to OpenAI.
 For 3 recent and 6 prior logged days, the grounded comparison is
 “3 fewer logged days in the recent window (3 vs. 6).”
+
+The current disclosure is `habit-analysis-openai-v3`. Clients must renew
+consent because a request may now use up to four model attempts. Older
+disclosures fail validation before admission.
+
+## How a run ends
+
+The harness makes one SDK generation per iteration. A grounded observation
+can end the run at any step. Otherwise it handles up to two requests serially
+per turn and four per run, including rejected requests. Each assistant turn
+and its results stay together. Missing, unsafe or reused call IDs invalidate
+the turn. An invented tool or malformed input receives a sanitized error
+under the same ID. Duplicate reads with fresh IDs return `duplicate_request`.
+
+After a summary, no progress, or insufficient room for another tool turn,
+the harness tries to finish with tools disabled. It can also finish from the
+original counts after a rejected request. Every comparison comes from the
+owned habit's facts. Contradictory evidence, an over-budget continuation,
+or a tool request during finalization returns a factual fallback.
+
+## Operating limits
+
+Each generation uses the same user and shared daily admission limits as
+[Phase 1](agent-phase-1.md). Failed attempts, retries and final answers each
+need a fresh reservation. At the example rates, reserving 4,096 input and
+192 output tokens costs $0.000506 per attempt, up to $0.002024 for four.
+With the example five-call daily allowance, one long run can leave only one
+call for the next question. Admission denial returns `429` and the available
+facts. Set `AGENT_ENABLED=false` to disable new analyses and searches.
+
+The wall-clock budget includes waiting on model calls, storage and backoff.
+It is independent of the Cloudflare Worker CPU allocation. A platform CPU
+termination can preempt the response and trace. The request body has a
+separate five-second read limit. libSQL may finish work already submitted
+when a caller disconnects, including a charge against the admission budget.
+The analysis deadline starts before the owned habit query. A timeout before
+facts are available returns `504`; later timeouts return `source: "facts"`.
+The SDK has retries disabled. The loop permits one retry for HTTP 408, 429,
+500, 502, 503 or 504. The delay is at least 100 ms. A valid `Retry-After`
+in seconds or HTTP date can extend it. A malformed delay, insufficient time
+or insufficient attempts ends the run instead.
+
+## Trace handling
+
+Keep `agent_analysis` logs for **at most seven days**. Configure retention
+at the log destination before enabling the feature; the application does
+not control the lifetime of exported Worker logs. No run history is written
+to SQLite. Admission rows are separate from traces.
+
+The backend bypasses the general HTTP logger for `/agent/*`. The frontend
+filters agent network breadcrumbs and request URLs in Sentry and masks
+agent requests in PostHog replay. HTTP bodies and headers stay disabled.
+Run `node --test e2e/agent-privacy.test.mjs` from `frontend/` to exercise
+the network filters. These checks cover the API boundary; any future coach
+UI must also exclude sensitive rendered text from replay and autocapture.
+
+## Local Worker verification
+
+`pnpm test:agent` in `backend/` runs the SQLite, Hono and pinned SDK
+fixtures. `pnpm test:ownership` runs the related ownership regressions.
+The following separate Wrangler smoke test used disposable libSQL, the
+fixture clock and synthetic tokens. The enabled Worker used a scripted
+OpenAI transport with 420 input and 24 output tokens per successful call.
+The disabled Worker used the normal entry point.
+
+| Scenario | Attempts | Handler time | Estimated cost | Result |
+| --- | ---: | ---: | ---: | --- |
+| List, summary, final | 3 | 73 ms | $0.000162 | 3 fewer logged days |
+| 429, retry, list, summary, final | 4 | 174 ms | $0.000668 | Same answer |
+| Stalled provider, 1 s deadline | 1 | 1,002 ms | $0.000506 | Factual fallback |
+
+The search returned two owned workouts and excluded a matching foreign
+habit. Selecting one produced the 3 vs. 6 comparison. Missing and foreign
+IDs returned identical `404` responses. Disabled, unauthenticated,
+non-consenting and oversized requests also used zero reservations.
+
+The inspected `agent_analysis` records group ordered `steps` under one
+`requestId` and a final `outcome`. The successful path recorded two allowed
+reads and three generations. The retry path added a provider error and
+102 ms of backoff. Runtime logs excluded the synthetic tokens, questions,
+habit names and provider error text. Costs use the example rates and count
+unknown usage at the full reservation. These timings include local storage
+and simulated transport. Live OpenAI latency, provider billing and production
+Turso behavior remain unverified.

@@ -3,7 +3,7 @@
 The Worker can compare the recorded dates for one habit owned by the signed-in
 user. It reads habit data and writes only model-admission reservations. There
 are no goal changes, coaching history or background model calls. See
-[Phase 3](agent-phase-3.md) for the optional read-only tool call.
+[Phase 4](agent-phase-4.md) for local matching, tool turns and current limits.
 
 ## Consent and API
 
@@ -21,7 +21,7 @@ are no goal changes, coaching history or background model calls. See
      "habitId": 42,
      "question": "I've been struggling to stay consistent with workouts lately. What should I change?",
      "consent": true,
-      "disclosureVersion": "habit-analysis-openai-v2"
+      "disclosureVersion": "habit-analysis-openai-v3"
    }
    ```
 

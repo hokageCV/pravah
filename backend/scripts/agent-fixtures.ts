@@ -42,6 +42,7 @@ import {
 import { runMatchFixtures } from './agent-match-fixtures';
 import { runRetryFixtures } from './agent-retry-fixtures';
 import { runAgentToolFixtures } from './agent-tool-fixtures';
+import { checkSteps } from './agent-trace-fixtures';
 
 async function main() {
   const dir = await mkdtemp(join(tmpdir(), 'pravah-agent-'));
@@ -192,6 +193,7 @@ async function main() {
       { ...body, consent: 'true' },
       { ...body, consent: undefined },
       { ...body, disclosureVersion: 'habit-analysis-openai-v1' },
+      { ...body, disclosureVersion: 'habit-analysis-openai-v2' },
       { ...body, disclosureVersion: 'habit-analysis-openai-v2' },
       { ...body, disclosureVersion: undefined },
       { ...body, habitId: '10' },
@@ -769,6 +771,10 @@ async function main() {
     const beforeMultiTurn = await countSinceClear();
     assert.deepEqual(await (await post(workout)).json<Analysis>(), answer);
     assert.equal(multiTurnPayloads.length, 3);
+    assert.deepEqual(
+      traces.at(-1)?.steps.map((step) => step.type),
+      ['model', 'tool', 'model', 'tool', 'final'],
+    );
     assert.equal(await countSinceClear(), beforeMultiTurn + 3);
     const continued = JSON.parse(multiTurnPayloads[1]);
     const completed = JSON.parse(multiTurnPayloads[2]);
@@ -993,12 +999,24 @@ async function main() {
     assert.equal(calls, 1);
     assert.equal(await countSinceClear(), 1);
     const audit = JSON.stringify(traces);
+    for (const trace of traces) checkSteps(trace.steps);
+    assert(
+      traces.some((trace) =>
+        trace.steps.some(
+          (step) =>
+            step.type === 'tool' &&
+            step.tool === 'unknown' &&
+            step.outcome === 'rejected',
+        ),
+      ),
+    );
     for (const secret of [
       question,
       privateHabitText,
       privateQuestion,
       workout.question,
       'call_workout',
+      'update_goal',
       'private goal',
       'private description',
       'SYNTHETIC PROVIDER',

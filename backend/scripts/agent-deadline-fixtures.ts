@@ -59,6 +59,7 @@ export async function runDeadlineFixtures(
   const toolDeadline = runDeadline(toolRequest.signal, 1000);
   let modelAttempts = 0;
   const loop = runAgentLoop({
+    steps: [],
     initial,
     facts,
     deadline: toolDeadline,

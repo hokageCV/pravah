@@ -11,6 +11,12 @@ import {
   validAgentToolBatch,
   validAgentToolCall,
 } from './agent.model-context';
+import {
+  type AgentStep,
+  recordStep,
+  recordTool,
+  safeUsage,
+} from './agent.steps';
 import type { dispatchAgentTool } from './agent.tools';
 
 const maxModelAttempts = 4;
@@ -21,6 +27,7 @@ type StepResult =
 
 export async function runAgentLoop({
   initial,
+  steps,
   facts,
   deadline,
   callModel,
@@ -28,6 +35,7 @@ export async function runAgentLoop({
   buildStep,
 }: {
   initial: ModelContext;
+  steps: AgentStep[];
   facts: HabitFacts;
   deadline: ReturnType<typeof runDeadline>;
   callModel: (step: ModelContext) => Promise<StepResult>;
@@ -45,7 +53,13 @@ export async function runAgentLoop({
   let retried = false;
 
   for (let attempt = 1; attempt <= maxModelAttempts; attempt++) {
+    const started = performance.now();
     const result = await callModel(step);
+    recordStep(steps, started, {
+      type: step.content.tools ? 'model' : 'final',
+      outcome: result.status,
+      ...safeUsage(result.usage),
+    });
     if (
       result.status === 'provider_error' &&
       result.retryInMs !== undefined &&
@@ -54,7 +68,13 @@ export async function runAgentLoop({
       // Keep the last attempt available for a tools-disabled answer.
       (!step.content.tools || attempt + 1 < maxModelAttempts)
     ) {
-      if (await deadline.pause(result.retryInMs)) {
+      const pauseStart = performance.now();
+      const ready = await deadline.pause(result.retryInMs);
+      recordStep(steps, pauseStart, {
+        type: 'retry',
+        outcome: ready ? 'ready' : 'stopped',
+      });
+      if (ready) {
         retried = true;
         continue;
       }
@@ -86,24 +106,44 @@ export async function runAgentLoop({
       const batch: AgentToolRecord[] = [];
       for (const call of calls) {
         if (deadline.expired()) return { status: 'timeout' } as const;
+        const toolStart = performance.now();
         seenIds.add(call.id);
         if (validAgentToolCall(call)) {
           const key = `${call.name}:${JSON.stringify(call.input)}`;
           if (seenRequests.has(key)) {
+            recordTool(steps, toolStart, call.name, 'rejected');
             batch.push({ call, result: { error: 'duplicate_request' } });
             continue;
           }
           seenRequests.add(key);
           attemptedTools.add(call.name);
         }
-        const read = await deadline.wait(() => readTool(call));
+        let read: Awaited<ReturnType<typeof readTool>>;
+        try {
+          read = await deadline.wait(() => readTool(call));
+        } catch (error) {
+          recordTool(steps, toolStart, call.name, 'failed');
+          throw error;
+        }
         // A concurrent edit must not mix two versions of the evidence.
         if (
           read.habits?.length === 0 ||
           (read.summary &&
             JSON.stringify(read.summary) !== JSON.stringify(modelFacts(facts)))
-        )
+        ) {
+          recordTool(steps, toolStart, call.name, 'failed');
           return { status: 'habit_changed' } as const;
+        }
+        recordTool(
+          steps,
+          toolStart,
+          call.name,
+          !read.error
+            ? 'allowed'
+            : read.error === 'tool_failed'
+              ? 'failed'
+              : 'rejected',
+        );
         if (!read.error) progressed = true;
         if (read.summary) hasSummary = true;
         batch.push({ call, result: read });

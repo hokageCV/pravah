@@ -16,6 +16,7 @@ import {
   promptVersion,
 } from './agent.model-context';
 import { groundObservation, renderAnalysis } from './agent.observations';
+import { type AgentStep, safeUsage } from './agent.steps';
 import { dispatchAgentTool } from './agent.tools';
 
 const maxBodyBytes = 2048;
@@ -127,6 +128,7 @@ export async function findHabitMatches(c: Context<AppBindings>) {
 
 export type AgentTrace = {
   requestId: string;
+  steps: AgentStep[];
   model: string | null;
   promptVersion: string;
   contextBudget: ModelContext['budget'] | null;
@@ -147,19 +149,7 @@ function recordUsage(
   reservation: number,
   result: Awaited<ReturnType<AgentModel>>,
 ) {
-  const { inputTokens, outputTokens } = result.usage ?? {};
-  const input =
-    inputTokens !== undefined &&
-    Number.isSafeInteger(inputTokens) &&
-    inputTokens > 0
-      ? inputTokens
-      : null;
-  const output =
-    outputTokens !== undefined &&
-    Number.isSafeInteger(outputTokens) &&
-    outputTokens >= 0
-      ? outputTokens
-      : null;
+  const { inputTokens: input, outputTokens: output } = safeUsage(result.usage);
   // Never report a partial token count as the whole run's usage.
   const first = trace.reservedMicroUsd === null;
   function total(previous: number | null, current: number | null) {
@@ -204,6 +194,7 @@ export function analyzeHabit({
     const config = agentConfig(c.env);
     const telemetry: AgentTrace = {
       requestId,
+      steps: [],
       model: config?.AGENT_MODEL ?? null,
       promptVersion,
       contextBudget: null,
@@ -331,6 +322,7 @@ export function analyzeHabit({
         }
         const result = await runAgentLoop({
           initial: modelContext,
+          steps: telemetry.steps,
           facts,
           deadline,
           callModel,

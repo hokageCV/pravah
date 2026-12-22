@@ -1,7 +1,8 @@
 # One read-only tool call
 
-Use the [analysis endpoint](agent-phase-1.md) with the current disclosure
-(`habit-analysis-openai-v2`). For example, choose an owned workout habit,
+This documents the Phase 3 baseline (`habit-analysis-openai-v2`). For the
+current disclosure and execution loop see [Phase 4](agent-phase-4.md).
+To try the [analysis endpoint](agent-phase-1.md), choose an owned workout habit,
 opt in and ask “How did my workouts change?” Older consent versions return
 `400` before model admission.
 

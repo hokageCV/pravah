@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { AgentTrace } from '../src/modules/agent/agent.controllers';
 import { createAgentModel } from '../src/modules/agent/agent.model';
 import { createAgentRoutes } from '../src/modules/agent/agent.routes';
+import { checkSteps } from './agent-trace-fixtures';
 import {
   clock,
   fewerOutput,
@@ -62,6 +63,7 @@ export async function runRetryFixtures(
     assert.equal(response.status, status);
     const [trace] = traces;
     assert(trace);
+    checkSteps(trace.steps);
     assert.equal(trace.reservedMicroUsd ?? 0, payloads.length * reserve);
     assert(!JSON.stringify(trace).includes('PRIVATE_RETRY_ERROR'));
     return {
@@ -98,6 +100,10 @@ export async function runRetryFixtures(
     return unavailable('0');
   });
   assert.equal(recovered.attempts, 2);
+  assert.deepEqual(
+    recovered.trace.steps.map((step) => step.outcome),
+    ['provider_error', 'ready', 'output'],
+  );
   assert.equal(recovered.analysis.source, 'model');
   assert.equal(recovered.trace.estimatedCostMicroUsd, reserve + 54);
   assert.equal(recovered.trace.inputTokens, null);

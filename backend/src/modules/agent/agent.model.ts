@@ -17,7 +17,6 @@ import {
   type ModelContext,
   maxToolCallsPerStep,
   validAgentToolBatch,
-  validAgentToolCall,
 } from './agent.model-context';
 
 // The pinned SDK's default warning handler can print raw provider metadata.
@@ -94,10 +93,10 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
       const messages: ModelMessage[] = [
         { role: 'user', content: content.user },
       ];
-      if (content.records) {
+      for (const batch of content.toolHistory) {
         messages.push({
           role: 'assistant',
-          content: content.records.map(({ call }) => ({
+          content: batch.map(({ call }) => ({
             type: 'tool-call',
             toolCallId: call.id,
             toolName: call.name,
@@ -106,7 +105,7 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
         });
         messages.push({
           role: 'tool',
-          content: content.records.map(({ call, result }) => ({
+          content: batch.map(({ call, result }) => ({
             type: 'tool-result',
             toolCallId: call.id,
             toolName: call.name,
@@ -195,10 +194,7 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
           });
         }
         const [call] = calls;
-        if (calls.length === 1)
-          return validAgentToolCall(call)
-            ? { status: 'tool_call', call, usage }
-            : { status: 'invalid_output', usage };
+        if (calls.length === 1) return { status: 'tool_call', call, usage };
         return { status: 'tool_calls', calls, usage };
       }
       if (result.finishReason !== 'stop' || result.toolCalls.length)

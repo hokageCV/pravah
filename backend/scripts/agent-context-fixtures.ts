@@ -21,7 +21,7 @@ export async function runAgentContextFixtures(
     baseline.content.user,
     JSON.stringify({ question, facts: modelFacts(facts) }),
   );
-  assert.equal(baseline.budget.contextFormatVersion, 'habit-context-v2');
+  assert.equal(baseline.budget.contextFormatVersion, 'habit-context-v3');
   assert.deepEqual(baseline.budget.exclusions, {
     outOfWindowLogs: 'outside_analysis_windows',
     individualLogs: 'aggregated_into_window_counts',

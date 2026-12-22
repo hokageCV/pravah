@@ -5,16 +5,14 @@ import { createDb } from '@/db';
 import type { AppBindings } from '@/lib/types';
 import { reserveModelCall } from './agent.admission';
 import { type AgentConfig, agentConfig, estimatedCost } from './agent.config';
-import { buildHabitContext, modelFacts } from './agent.context';
+import { buildHabitContext } from './agent.context';
+import { runAgentLoop } from './agent.loop';
 import { matchHabits, matchInput } from './agent.matches';
 import { type AgentModel, createAgentModel } from './agent.model';
 import {
-  type AgentToolRecord,
   buildModelContext,
   type ModelContext,
   promptVersion,
-  validAgentToolBatch,
-  validAgentToolCall,
 } from './agent.model-context';
 import { groundObservation, renderAnalysis } from './agent.observations';
 import { dispatchAgentTool } from './agent.tools';
@@ -24,13 +22,13 @@ const maxQuestionBytes = 800;
 const bodyTimeoutMs = 5_000;
 const disclosurePath = '/agent/disclosure';
 export const disclosure = {
-  version: 'habit-analysis-openai-v2',
+  version: 'habit-analysis-openai-v3',
   provider: 'OpenAI',
   purpose: 'Analyze the recent logging pattern for one habit.',
   sends: [
     'The question you enter, as text. Leave out personal details you do not want to share.',
     'For the two preceding seven-day windows: the number of dates since habit creation in each window, the number of logged dates, and the number of dates at each level (A, B and C).',
-    'Pravah’s analysis instructions, read-only tool definitions and expected response format. A second call may repeat the question and include tool requests and results for this same habit.',
+    'Pravah’s analysis instructions, read-only tool definitions and expected response format. Follow-up calls may repeat the question and include earlier tool requests and results for this same habit. Pravah makes at most four model attempts per analysis.',
   ],
   excludes:
     'Pravah does not attach your account or habit identifiers, name, description, goal details, creation timestamp, calendar dates, individual log entries or other habits.',
@@ -317,60 +315,33 @@ export function analyzeHabit({
         return c.json({ source: 'facts', ...renderAnalysis(facts) });
       };
       try {
-        let result = await callModel(modelContext);
-        if (result.status === 'tool_call' || result.status === 'tool_calls') {
-          if (
-            (result.usage?.inputTokens ?? 0) >
-              modelContext.budget.inputReserve ||
-            (result.usage?.outputTokens ?? 0) > config.AGENT_MAX_OUTPUT_TOKENS
-          )
-            return fallback('usage_overflow');
-          const calls =
-            result.status === 'tool_call' ? [result.call] : result.calls;
-          if (!validAgentToolBatch(calls)) return fallback('invalid_output');
-          const records: AgentToolRecord[] = [];
-          const seen = new Set<string>();
-          for (const call of calls) {
-            if (deadline.aborted) return fallback('timeout');
-            if (validAgentToolCall(call)) {
-              const key = `${call.name}:${JSON.stringify(call.input)}`;
-              if (seen.has(key)) {
-                records.push({ call, result: { error: 'duplicate_request' } });
-                continue;
-              }
-              seen.add(key);
-            }
-            const read = await dispatchAgentTool(
+        const result = await runAgentLoop({
+          initial: modelContext,
+          facts,
+          deadline,
+          callModel,
+          readTool: (call) =>
+            dispatchAgentTool(
               database,
               { userId, habitId, now: asOf },
               call.name,
               call.input,
+            ),
+          buildStep: async (history, finalize) => {
+            const step = await buildModelContext(
+              config,
+              question,
+              facts,
+              {},
+              {
+                history,
+                finalize,
+              },
             );
-            if (deadline.aborted) return fallback('timeout');
-            if (read.error && calls.length === 1) return fallback(read.error);
-            // A concurrent edit must not mix two versions of the evidence.
-            if (
-              read.habits?.length === 0 ||
-              (read.summary &&
-                JSON.stringify(read.summary) !==
-                  JSON.stringify(modelFacts(facts)))
-            )
-              return fallback('habit_changed');
-            records.push({ call, result: read });
-          }
-          const final = await buildModelContext(
-            config,
-            question,
-            facts,
-            {},
-            records,
-          );
-          telemetry.finalContextBudget = final.budget;
-          if (final.status === 'overflow') return fallback('context_overflow');
-          result = await callModel(final);
-          if (result.status === 'tool_call' || result.status === 'tool_calls')
-            return fallback('invalid_output');
-        }
+            if (finalize) telemetry.finalContextBudget = step.budget;
+            return step;
+          },
+        });
         if (
           result.status === 'limited' ||
           result.status === 'admission_unavailable'

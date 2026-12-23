@@ -24,6 +24,7 @@ import {
   question,
   scriptedOpenAI,
   seedAgentFixtures,
+  setFixtureAccess,
 } from './agent-fixture-data';
 
 function toolReply() {
@@ -108,7 +109,6 @@ async function main() {
     );
   }
 
-  const revoked = { ...env, AGENT_OWNER_USER_ID: '2' };
   const savedState = () =>
     Promise.all([
       db.select().from(agentRuns).orderBy(agentRuns.id),
@@ -119,13 +119,10 @@ async function main() {
       db.select().from(agentReservations).orderBy(agentReservations.id),
     ]);
 
-  async function assertDeniedWithoutWork(
-    ...requests: (() => ReturnType<typeof post>)[]
-  ) {
+  async function assertDeniedWithoutWork(key: string, actor = 0) {
     const before = await savedState();
     const calls = payloads.length;
-    for (const request of requests)
-      await assertCoachUnavailable(await request());
+    await assertCoachUnavailable(await post(key, body, actor));
     assert.deepEqual(await savedState(), before);
     assert.equal(payloads.length, calls);
   }
@@ -180,11 +177,13 @@ async function main() {
       409,
     );
     assert.equal((await post('invalid/key')).status, 400);
-    assert.equal((await post('success', body, 1, revoked)).status, 404);
-    await assertDeniedWithoutWork(
-      () => post('success', body, 1),
-      () => post('success', body, 0, revoked),
-    );
+    await setFixtureAccess(db, 2, 'approved');
+    assert.equal((await post('success', body, 1)).status, 404);
+    await setFixtureAccess(db, 2, 'none');
+    await assertDeniedWithoutWork('success', 1);
+    await setFixtureAccess(db, 1, 'revoked');
+    await assertDeniedWithoutWork('success');
+    await setFixtureAccess(db, 1, 'approved');
     assert.equal(
       (await post('success', body, 0, { ...env, AGENT_ENABLED: 'false' }))
         .status,
@@ -223,7 +222,9 @@ async function main() {
     assert(Number(busy.headers.get('Retry-After')) > 0);
     await db.run(sql`DROP TRIGGER reject_final_step`);
     await expireLease(id);
-    await assertDeniedWithoutWork(() => post('interrupted', body, 0, revoked));
+    await setFixtureAccess(db, 1, 'revoked');
+    await assertDeniedWithoutWork('interrupted');
+    await setFixtureAccess(db, 1, 'approved');
 
     const count = payloads.length;
     const entered = Promise.withResolvers<void>();

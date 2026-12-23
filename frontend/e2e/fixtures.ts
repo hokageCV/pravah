@@ -41,6 +41,14 @@ export async function seedInactiveHabit(
     throw new Error(`Habit fixture ${id} not found`);
 }
 
+export async function seedAdmin(email: string): Promise<void> {
+  const result = await executeFixture(
+    "UPDATE users SET role = 'admin' WHERE email = ?",
+    [email],
+  );
+  if (result.rowsAffected !== 1) throw new Error('Admin fixture not found');
+}
+
 export async function seedTelegramLink(email: string): Promise<void> {
   const result = await executeFixture(
     `INSERT INTO telegram_links (user_id, telegram_user_id, created_at)

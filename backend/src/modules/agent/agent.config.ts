@@ -50,13 +50,8 @@ const configSchema = z
 
 export type AgentConfig = z.infer<typeof configSchema>;
 
-export function canUseAgent(env: EnvType, userId: number) {
-  return (
-    env.AGENT_ENABLED === 'true' &&
-    Number.isSafeInteger(userId) &&
-    userId > 0 &&
-    env.AGENT_OWNER_USER_ID === String(userId)
-  );
+export function canUseAgent(env: EnvType, user: { coachAccess: string }) {
+  return env.AGENT_ENABLED === 'true' && user.coachAccess === 'approved';
 }
 
 export function agentConfig(env: EnvType) {

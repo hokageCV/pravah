@@ -4,6 +4,7 @@ import { agentRuns, telegramUpdates } from '../src/db/schema';
 import type { EnvType } from '../src/env';
 import worker from '../src/index';
 import { createAgentRunStore } from '../src/modules/agent/agent.run-store';
+import { setFixtureAccess } from './agent-fixture-data';
 
 export async function checkAgentWorker(
   db: ReturnType<typeof createDb>,
@@ -54,10 +55,8 @@ export async function checkAgentWorker(
 
   const owner = createAgentRunStore(db, 1);
   const key = 'worker-cancellation';
-  for (const overrides of [
-    { AGENT_ENABLED: 'false' },
-    { AGENT_OWNER_USER_ID: '2' },
-  ]) {
+  for (const enabled of ['false', 'true']) {
+    if (enabled === 'true') await setFixtureAccess(db, 1, 'revoked');
     const opened = await owner.open({
       requestKey: key,
       inputFingerprint: '0'.repeat(64),
@@ -86,7 +85,7 @@ export async function checkAgentWorker(
             },
           },
         ),
-        { ...env, ...overrides, PORT: String(env.PORT) },
+        { ...env, AGENT_ENABLED: enabled, PORT: String(env.PORT) },
       );
     for (const method of ['POST', 'DELETE'] as const) {
       assert.equal((await manage(method)).status, 401);
@@ -104,4 +103,5 @@ export async function checkAgentWorker(
     assert.equal((await manage('DELETE', tokens[0])).status, 204);
     assert.equal((await db.select().from(agentRuns)).length, 0);
   }
+  await setFixtureAccess(db, 1, 'approved');
 }

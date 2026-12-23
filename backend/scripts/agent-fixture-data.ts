@@ -32,7 +32,6 @@ export function fixtureEnv(databaseUrl: string) {
     DB_SEEDING: 'false',
     DB_MIGRATING: 'false',
     AGENT_ENABLED: 'true',
-    AGENT_OWNER_USER_ID: '1',
     AGENT_API_KEY: 'synthetic-agent-key',
     AGENT_MODEL: 'gpt-6-luna',
     AGENT_TIMEOUT_MS: '1000',
@@ -44,6 +43,14 @@ export function fixtureEnv(databaseUrl: string) {
   });
 }
 
+export function setFixtureAccess(
+  db: ReturnType<typeof createDb>,
+  id: number,
+  coachAccess: typeof users.$inferSelect.coachAccess,
+) {
+  return db.update(users).set({ coachAccess }).where(eq(users.id, id)).run();
+}
+
 export async function seedAgentFixtures(db: ReturnType<typeof createDb>) {
   await db.insert(users).values(
     [1, 2, 3].map((id) => ({
@@ -51,6 +58,8 @@ export async function seedAgentFixtures(db: ReturnType<typeof createDb>) {
       username: `fixture-${id}`,
       email: `fixture-${id}@example.test`,
       password: 'synthetic',
+      coachAccess: id === 1 ? ('approved' as const) : ('none' as const),
+      coachRequestedAt: id === 1 ? clock().getTime() : null,
     })),
   );
   await db.insert(habits).values([

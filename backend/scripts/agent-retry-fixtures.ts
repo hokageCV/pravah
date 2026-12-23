@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { createDb } from '../src/db';
 import type { AgentTrace } from '../src/modules/agent/agent.controllers';
 import { createAgentModel } from '../src/modules/agent/agent.model';
 import { createAgentRoutes } from '../src/modules/agent/agent.routes';
@@ -7,6 +8,7 @@ import {
   fewerOutput,
   type fixtureEnv,
   scriptedOpenAI,
+  setFixtureAccess,
 } from './agent-fixture-data';
 import { checkSteps } from './agent-trace-fixtures';
 
@@ -16,6 +18,7 @@ export async function runRetryFixtures(
   body: unknown,
   reserve: number,
   countReservations: () => Promise<number>,
+  db: ReturnType<typeof createDb>,
 ) {
   async function run(
     transport: typeof fetch,
@@ -200,15 +203,13 @@ export async function runRetryFixtures(
   });
   assert.equal(unavailableFacts.trace.outcome, 'timeout');
 
-  for (const [binding, value] of [
-    ['AGENT_ENABLED', 'false'],
-    ['AGENT_OWNER_USER_ID', '2'],
-  ] as const) {
+  for (const reason of ['disabled', 'revoked']) {
     const bindings = { ...env, AGENT_USER_DAILY_CALLS: '100' };
     const before = await countReservations();
     const denied = await run(
       async () => {
-        bindings[binding] = value;
+        if (reason === 'disabled') bindings.AGENT_ENABLED = 'false';
+        else await setFixtureAccess(db, 1, 'revoked');
         return unavailable('0');
       },
       { bindings, status: 503 },
@@ -221,6 +222,7 @@ export async function runRetryFixtures(
     assert.equal(denied.trace.outcome, 'disabled');
     assert.equal(await countReservations(), before + 1);
   }
+  await setFixtureAccess(db, 1, 'approved');
 
   function toolReply(id: string, name: string, args: string) {
     return () =>

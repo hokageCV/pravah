@@ -73,7 +73,7 @@ function pendingResponse(c: Context<AppBindings>, dueAt: number) {
 }
 
 function replyForRun(c: Context<AppBindings>, run: AgentRun) {
-  if (!canUseAgent(c.env, c.get('currentUser').id))
+  if (!canUseAgent(c.env, c.get('currentUser')))
     return c.json(unavailable, HttpStatusCodes.SERVICE_UNAVAILABLE);
   if (run.status === 'completed' || run.status === 'failed') {
     return run.result
@@ -191,7 +191,7 @@ export async function openAnalysisRun(
       if (
         durable.remaining.modelCalls === 0 ||
         lease.attempts >= maxAgentRunAttempts ||
-        !canUseAgent(c.env, c.get('currentUser').id)
+        !canUseAgent(c.env, c.get('currentUser'))
       ) {
         await cleanup.wait(() =>
           write({ status: 'failed', result }, steps.slice(savedSteps)),

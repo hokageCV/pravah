@@ -83,11 +83,6 @@ const envSchema = z.object({
     .describe(
       'Set to true to enable the agent when its configuration is valid.',
     ),
-  AGENT_OWNER_USER_ID: z
-    .string()
-    .optional()
-    .catch(undefined)
-    .describe('Canonical numeric ID of the authenticated agent pilot owner.'),
   AGENT_API_KEY: z
     .unknown()
     .optional()

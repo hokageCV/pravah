@@ -4,16 +4,38 @@ Recovery starts with an authenticated client retry. A scheduled Worker only
 deletes expired data. This lets the client supply the question again without
 keeping a copy in the database or initiating background calls to OpenAI.
 
-## Owner-only pilot
+## Manual approval
 
-The Worker compares the authenticated account with `AGENT_OWNER_USER_ID`
-on every search and analysis request, including retries and completed
-replays. A missing or invalid owner setting, a different account, and
-`AGENT_ENABLED=false` all return `503` before looking up a habit or run.
-The disclosure remains public. Run owners can still cancel and delete their
-own runs after losing pilot access or while coaching is disabled.
-Worker bindings are deployment settings. Turning coaching off blocks requests
-served by the updated Worker; it cannot recall calls from an earlier deployment.
+Apply migration `0006_coach_access.sql` before deploying the Worker. All
+accounts start as `user` with coach access `none`. To provision the first
+admin, verify the owner's account in the target database and bind its ID and
+email in this one-time operator statement. Expect exactly one returned row:
+
+```sql
+UPDATE users SET role = 'admin'
+WHERE id = ? AND email = ? AND role = 'user'
+RETURNING id, role;
+```
+
+In **Profile → Habit coach**, read the disclosure and request access.
+An admin reviews pending requests in **Manage coach access**, checks the
+applicant's identity and chooses Approve or Reject. Use the Approved tab
+to revoke access. Email verification and admin status do not grant coaching.
+The admin can request and approve their own account. A rejected or revoked
+user may submit a new request, which requires another manual review.
+
+`GET /agent/access` returns the caller's status and admin flag.
+`POST /agent/access` takes the current `disclosureVersion` and only sets `pending`.
+Admins list `GET /agent/access/requests?status=pending&after=0` (or `approved`)
+and send `userId`, `requestedAt` (Unix milliseconds) and `decision` to
+`POST /agent/access/review`. Stale decisions return `409`; refresh before
+reviewing again. Access management works with coaching disabled.
+
+Search, analysis, retry and replay require `approved` and `AGENT_ENABLED=true`.
+Otherwise the Worker returns `503` before looking up a habit or run. Each
+model reservation checks approval in the same database statement. Revocation
+blocks future reservations but cannot recall already admitted work. Run owners
+can still cancel or delete runs. Each new analysis requires separate consent.
 
 ## Client flow
 
@@ -54,12 +76,17 @@ pruned; after pruning the server cannot recognize the old key.
 
 ## Local verification
 
-From `backend/`, run `pnpm test:agent` and `pnpm test:agent-runs`.
-The first covers one-shot behavior, browser preflight, authenticated run
-controls and separate cron dispatch. The recovery suite uses temporary
+From `frontend/`, run `pnpm test:e2e profile.spec.ts` to exercise the
+request and review controls in separate browser sessions. From `backend/`,
+run `pnpm test:agent`, `pnpm test:agent-access` and `pnpm test:agent-runs`.
+These cover one-shot behavior, browser preflight, account approvals,
+authenticated run controls and separate cron dispatch. The recovery suite uses temporary
 libSQL databases and scripted responses through the pinned SDK:
 
-- A second account cannot search or analyze even its own habit. Revoking
+- The local Worker and disposable libSQL browser test passed with separate
+  member and admin sessions: request, reject, request again, approve, revoke.
+  The member saw each status change on refresh. No OpenAI calls were made.
+- An unapproved account cannot search or analyze even its own habit. Revoking
   pilot access blocks completed replay and eligible recovery without changing
   runs, steps, reservations or model call counts. Run owners retain cancellation
   and deletion access. These local checks incur no provider cost.
@@ -126,11 +153,11 @@ Other expressions do nothing.
    tables and indexes. Verify foreign keys are enforced and the target supports
    `unixepoch('subsec')`, JSON extraction and write transactions.
 2. Copy the trigger list from `wrangler.toml.example` into the deployment's
-   `wrangler.toml`. Check the [owner ID and spend limits](agent-phase-1.md#worker-setup-budget-and-rollback)
+   `wrangler.toml`. Check the [spend limits](agent-phase-1.md#worker-setup-budget-and-rollback)
    and start with `AGENT_ENABLED=false`. Deploy the Worker with `pnpm run deploy`
    and verify the deployed version and all three triggers. Confirm the owner's
-   analysis returns `503` while disabled. After enabling, verify a second
-   authenticated account receives `503` even for its own habit before sending
+   approved account receives `503` while disabled. After enabling, verify an
+   unapproved account receives `503` even for its own habit before sending
    a consented owner request.
 3. To pause coaching, set `AGENT_ENABLED=false` and redeploy. Keep cleanup
    enabled. For a full rollback, restore the old trigger list along with the

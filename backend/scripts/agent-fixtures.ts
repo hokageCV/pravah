@@ -44,6 +44,7 @@ import {
   question,
   scriptedOpenAI,
   seedAgentFixtures,
+  setFixtureAccess,
 } from './agent-fixture-data';
 import { runMatchFixtures } from './agent-match-fixtures';
 import { runRetryFixtures } from './agent-retry-fixtures';
@@ -151,11 +152,12 @@ async function main() {
     const secondHabit = { ...body, habitId: 11 };
     await assertCoachUnavailable(await search(2));
     await assertCoachUnavailable(await post(secondHabit, 2));
-    for (const ownerId of [undefined, 'invalid', '01']) {
-      const bindings = { ...env, AGENT_OWNER_USER_ID: ownerId };
-      await assertCoachUnavailable(await search(1, bindings));
-      await assertCoachUnavailable(await post(body, 1, bindings));
+    for (const status of ['pending', 'rejected', 'revoked'] as const) {
+      await setFixtureAccess(db, 1, status);
+      await assertCoachUnavailable(await search(1));
+      await assertCoachUnavailable(await post(body));
     }
+    await setFixtureAccess(db, 1, 'approved');
     assert.equal(calls, 0);
     assert.equal(await countSinceClear(), 0);
     assert.deepEqual(await db.select().from(agentRuns), []);
@@ -165,7 +167,7 @@ async function main() {
     assert.equal(direct.status, 'ready');
     await runAgentContextFixtures(config, direct.facts);
     await runDeadlineFixtures(config, direct.facts);
-    await runRetryFixtures(env, tokens[0], body, reserve, countSinceClear);
+    await runRetryFixtures(env, tokens[0], body, reserve, countSinceClear, db);
     await db.delete(agentReservations);
     assert.deepEqual(direct.facts, {
       prior: {
@@ -1070,15 +1072,8 @@ async function main() {
       raced.map(({ status }) => status).sort(),
       [200, 429, 429, 429, 429],
     );
-    assert.equal(
-      (
-        await post({ ...body, habitId: 11 }, 2, {
-          ...userLimits,
-          AGENT_OWNER_USER_ID: '2',
-        })
-      ).status,
-      200,
-    );
+    await setFixtureAccess(db, 2, 'approved');
+    assert.equal((await post(secondHabit, 2, userLimits)).status, 200);
     assert.equal(calls, 2);
     assert.equal(await countSinceClear(), 2); // Refused calls still consume reservations.
 
@@ -1088,16 +1083,11 @@ async function main() {
       ...env,
       AGENT_DAILY_BUDGET_USD: '0.000506',
     };
+    await setFixtureAccess(db, 3, 'approved');
     const globalRace = await Promise.all([
       post(body, 1, globalLimits),
-      post({ ...body, habitId: 11 }, 2, {
-        ...globalLimits,
-        AGENT_OWNER_USER_ID: '2',
-      }),
-      post({ ...body, habitId: 16 }, 3, {
-        ...globalLimits,
-        AGENT_OWNER_USER_ID: '3',
-      }),
+      post(secondHabit, 2, globalLimits),
+      post({ ...body, habitId: 16 }, 3, globalLimits),
     ]);
     assert.deepEqual(
       globalRace.map(({ status }) => status).sort(),

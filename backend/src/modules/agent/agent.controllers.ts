@@ -124,8 +124,8 @@ async function readAgentBody<T>(request: Request, schema: z.ZodType<T>) {
 }
 
 export async function findHabitMatches(c: Context<AppBindings>) {
-  const userId = c.get('currentUser').id;
-  if (!canUseAgent(c.env, userId) || !agentConfig(c.env))
+  const user = c.get('currentUser');
+  if (!canUseAgent(c.env, user) || !agentConfig(c.env))
     return c.json(
       { error: 'Habit analysis is unavailable' },
       HttpStatusCodes.SERVICE_UNAVAILABLE,
@@ -138,7 +138,7 @@ export async function findHabitMatches(c: Context<AppBindings>) {
     );
   const db = createDb(c.env);
   try {
-    return c.json(await matchHabits(db, userId, body.input.name));
+    return c.json(await matchHabits(db, user.id, body.input.name));
   } finally {
     db.$client.close();
   }
@@ -209,8 +209,9 @@ export function analyzeHabit({
   return async (c: Context<AppBindings>) => {
     const started = performance.now();
     const requestId = crypto.randomUUID();
-    const userId = c.get('currentUser').id;
-    const config = canUseAgent(c.env, userId) ? agentConfig(c.env) : null;
+    const user = c.get('currentUser');
+    const userId = user.id;
+    const config = canUseAgent(c.env, user) ? agentConfig(c.env) : null;
     const telemetry: AgentTrace = {
       requestId,
       steps: [],
@@ -337,8 +338,8 @@ export function analyzeHabit({
 
       const callModel = async (step: ModelContext) => {
         if (deadline.expired()) return { status: 'timeout' } as const;
-        if (!canUseAgent(c.env, userId)) return { status: 'disabled' } as const;
-        let reservation: number | null;
+        if (!canUseAgent(c.env, user)) return { status: 'disabled' } as const;
+        let reservation: Awaited<ReturnType<typeof reserveModelCall>>;
         try {
           reservation = await deadline.wait(() =>
             reserveModelCall(database, config, userId),
@@ -348,8 +349,9 @@ export function analyzeHabit({
             status: deadline.expired() ? 'timeout' : 'admission_unavailable',
           } as const;
         }
+        if (reservation === 'disabled') return { status: 'disabled' } as const;
         if (reservation === null) return { status: 'limited' } as const;
-        if (!canUseAgent(c.env, userId)) {
+        if (!canUseAgent(c.env, user)) {
           recordUsage(telemetry, config, step.budget, reservation, {
             status: 'provider_error',
           });
@@ -468,7 +470,7 @@ export function analyzeHabit({
         if (active && !deadline.expired()) throw error;
         response = fallback(deadline.expired() ? 'timeout' : 'provider_error');
       }
-      if (!canUseAgent(c.env, userId) || telemetry.outcome === 'disabled') {
+      if (!canUseAgent(c.env, user) || telemetry.outcome === 'disabled') {
         telemetry.outcome = 'disabled';
         const unavailable = {
           status: HttpStatusCodes.SERVICE_UNAVAILABLE,

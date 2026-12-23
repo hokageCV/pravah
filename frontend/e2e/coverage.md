@@ -15,7 +15,7 @@ combination or every backend endpoint in isolation.
 | Calendar | Previous-year and current-year entries across December/January, previous-month entry, two-day streak | `calendar.spec.ts` (test-only older habit fixture) |
 | Groups | Create, invite/search members, share habits, fresh member login, outsider excluded | `groups.spec.ts` |
 | Groups | Three members (owner + two members), cross-user progress, remove shared habit, delete group | `group-lifecycle.spec.ts` |
-| Profile | Account details | `profile.spec.ts` |
+| Profile | Account details; coach request, rejection, re-request, approval and revocation in separate member and admin sessions | `profile.spec.ts` |
 | Appearance | Dark/light toggle | `profile.spec.ts` |
 | Info routes | About, anonymous welcome | `profile.spec.ts`; share/clipboard and unknown-route fallback not yet covered |
 

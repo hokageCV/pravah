@@ -102,9 +102,8 @@ disclosure responses use `Cache-Control: no-store`.
    migration flow. It is additive. Use an isolated local database for
    development/tests; verify the database target before any migration.
 2. Copy the example agent variables from `backend/wrangler.toml.example`.
-   Set `AGENT_OWNER_USER_ID` to the pilot account's `users.id` in the target
-   database, as a positive decimal string without leading zeros. Verify the
-   account separately in each environment; IDs can refer to different people.
+   Follow the [manual approval setup](agent-phase-5.md#manual-approval)
+   before testing with an authenticated account.
    Configure the key as a Worker secret named `AGENT_API_KEY`; for
    local development use the ignored `.dev.vars` file or a private env file.
    Never add the key to `[vars]`. Set `AGENT_MODEL` to

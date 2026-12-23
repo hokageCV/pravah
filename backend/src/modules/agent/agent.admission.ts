@@ -1,6 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { createDb } from '@/db';
-import { agentReservations } from '@/db/schema';
+import { agentReservations, users } from '@/db/schema';
 import {
   type AgentConfig,
   estimatedCost,
@@ -11,7 +11,7 @@ export async function reserveModelCall(
   db: ReturnType<typeof createDb>,
   config: AgentConfig,
   userId: number,
-) {
+): Promise<number | null | 'disabled'> {
   const reserve = estimatedCost(
     config,
     inputTokenReserve,
@@ -22,7 +22,9 @@ export async function reserveModelCall(
   const result = await db.run(sql`
     INSERT INTO ${agentReservations} (day, user_id, reserved_micro_usd)
     SELECT CURRENT_DATE, ${userId}, ${reserve}
-    WHERE (
+    WHERE EXISTS (
+      SELECT 1 FROM ${users} WHERE id = ${userId} AND coach_access = 'approved'
+    ) AND (
       SELECT COUNT(*) FROM ${agentReservations}
       WHERE day = CURRENT_DATE AND user_id = ${userId}
     ) < ${config.AGENT_USER_DAILY_CALLS}
@@ -31,5 +33,13 @@ export async function reserveModelCall(
       WHERE day = CURRENT_DATE
     ) + ${reserve} <= ${config.dailyBudgetMicroUsd}
   `);
-  return result.rowsAffected === 1 ? reserve : null;
+  if (result.rowsAffected === 1) return reserve;
+  // Distinguish a mid-run revocation from a budget denial without adding a
+  // round trip to successful calls.
+  const user = await db
+    .select({ access: users.coachAccess })
+    .from(users)
+    .where(eq(users.id, userId))
+    .get();
+  return user?.access === 'approved' ? null : 'disabled';
 }

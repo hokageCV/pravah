@@ -1,6 +1,7 @@
 import { DateTime } from 'luxon';
 import { capitalize } from '../../utils/text';
 import { useAuthStore } from '../auth/auth.store';
+import { CoachAccess } from './coach-access';
 import { TelegramSettings } from './telegram-settings';
 
 export function ProfilePage() {
@@ -49,6 +50,7 @@ export function ProfilePage() {
 
       <div className='mt-3 space-y-3'>
         {user && <TelegramSettings key={user.id} userId={user.id} />}
+        {user && <CoachAccess key={`coach-${user.id}`} userId={user.id} />}
       </div>
     </main>
   );

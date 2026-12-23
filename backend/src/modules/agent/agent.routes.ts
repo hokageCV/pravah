@@ -1,8 +1,19 @@
 import { type Context, Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { createDb } from '@/db';
+import { jsonInput } from '@/lib/rpc-validation';
 import type { AppBindings } from '@/lib/types';
 import { currentUser } from '@/middlewares/auth';
+import {
+  coachAccessInput,
+  coachReviewInput,
+  getCoachAccess,
+  listCoachRequests,
+  requestCoachAccess,
+  requireCoachAdmin,
+  reviewCoachAccess,
+} from './agent.access.controllers';
 import {
   analyzeHabit,
   disclosure,
@@ -37,17 +48,40 @@ export function createAgentRoutes(
   dependencies?: Parameters<typeof analyzeHabit>[0],
 ) {
   return new Hono<AppBindings>()
-    .onError((_error, c) =>
-      c.json(
+    .onError((error, c) => {
+      if (error instanceof HTTPException && error.status === 400) {
+        return c.json({ error: error.message }, HttpStatusCodes.BAD_REQUEST);
+      }
+      return c.json(
         { error: 'Habit analysis is unavailable' },
         HttpStatusCodes.SERVICE_UNAVAILABLE,
-      ),
-    )
+      );
+    })
     .use('*', async (c, next) => {
       c.header('Cache-Control', 'no-store');
       await next();
     })
     .get('/disclosure', (c) => c.json(disclosure))
+    .get('/access', currentUser(), getCoachAccess)
+    .post(
+      '/access',
+      currentUser(),
+      jsonInput(coachAccessInput, 'Current disclosure version required'),
+      requestCoachAccess,
+    )
+    .get(
+      '/access/requests',
+      currentUser(),
+      requireCoachAdmin,
+      listCoachRequests,
+    )
+    .post(
+      '/access/review',
+      currentUser(),
+      requireCoachAdmin,
+      jsonInput(coachReviewInput, 'Invalid coach access review'),
+      (c) => reviewCoachAccess(c, c.req.valid('json')),
+    )
     .post('/matches', currentUser(), findHabitMatches)
     .post('/analysis', currentUser(), analyzeHabit(dependencies))
     .post('/analysis/cancel', currentUser(), manageAnalysis('cancel'))

@@ -23,7 +23,6 @@ BREVO_FROM_EMAIL = ''
 # Agent is off unless explicitly enabled and every setting is valid.
 # Set AGENT_API_KEY as a Worker secret (see docs/agent-phase-1.md).
 AGENT_ENABLED = 'false'
-# AGENT_OWNER_USER_ID = '' # Set to the verified production users.id.
 # AGENT_MODEL = 'gpt-6-luna'
 # AGENT_TIMEOUT_MS = '8000'
 # AGENT_MAX_OUTPUT_TOKENS = '192'
@@ -44,4 +43,3 @@ DATABASE_AUTH_TOKEN = ''
 FRONTEND_URLS = 'http://localhost:3001'
 BREVO_FROM_EMAIL = ''
 AGENT_ENABLED = 'false'
-# AGENT_OWNER_USER_ID = '' # Set to the local test account's users.id.

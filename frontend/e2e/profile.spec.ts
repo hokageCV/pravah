@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { seedTelegramLink } from './fixtures';
+import { seedAdmin, seedTelegramLink } from './fixtures';
 import { account, context, login } from './helpers';
 
 test('profile, appearance and information routes', async ({
@@ -45,6 +45,57 @@ test('profile, appearance and information routes', async ({
     }
   } finally {
     await browserContext.close();
+  }
+});
+
+test('coach access requires manual review for each request', async ({
+  browser,
+  request,
+}) => {
+  const user = await account(request);
+  const admin = await account(request);
+  await seedAdmin(admin.email);
+  const memberContext = await context(browser);
+  const adminContext = await context(browser);
+  try {
+    const member = await memberContext.newPage();
+    const reviewer = await adminContext.newPage();
+    await login(member, user.email, user.password);
+    await member.setViewportSize({ width: 390, height: 844 });
+    await member.goto('/profile');
+    const coach = member.getByRole('region', { name: 'Habit coach' });
+    async function apply() {
+      await coach.getByText(/Review privacy details/).click();
+      await coach.getByRole('button', { name: 'Request access' }).click();
+      await expect(coach).toContainText('pending admin review');
+      await expect(coach.getByText('Manage coach access')).toHaveCount(0);
+    }
+    await apply();
+    await login(reviewer, admin.email, admin.password);
+    await reviewer.goto('/profile');
+    const panel = reviewer.getByRole('region', { name: 'Habit coach' });
+    const row = panel.getByRole('listitem').filter({ hasText: user.email });
+    await expect(row).toContainText(user.username);
+    await expect(row).toContainText('Email unverified');
+    await row.getByRole('button', { name: 'Reject' }).click();
+    await expect(row).toHaveCount(0);
+    const refresh = coach.getByRole('button', { name: 'Refresh' });
+    await refresh.click();
+    await expect(coach).toContainText('declined');
+    await apply();
+    await panel.getByRole('button', { name: 'Refresh' }).click();
+    await row.getByRole('button', { name: 'Approve' }).click();
+    await expect(row).toHaveCount(0);
+    await refresh.click();
+    await expect(coach).toContainText('was approved');
+    await panel.getByRole('button', { name: 'Approved' }).click();
+    await row.getByRole('button', { name: 'Revoke' }).click();
+    await expect(row).toHaveCount(0);
+    await refresh.click();
+    await expect(coach).toContainText('was revoked');
+  } finally {
+    await memberContext.close();
+    await adminContext.close();
   }
 });
 

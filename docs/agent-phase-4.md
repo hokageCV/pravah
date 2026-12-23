@@ -32,9 +32,10 @@ and candidate list out of the question; the question itself goes to OpenAI.
 For 3 recent and 6 prior logged days, the grounded comparison is
 “3 fewer logged days in the recent window (3 vs. 6).”
 
-The current disclosure is `habit-analysis-openai-v3`. Clients must renew
-consent because a request may now use up to four model attempts. Older
-disclosures fail validation before admission.
+Phase 4 introduced up to four model attempts. [Phase 5](agent-phase-5.md)
+updates the disclosure to `habit-analysis-openai-v4` for optional recovery.
+Show the current version and renew consent. Older disclosures fail validation
+before admission.
 
 ## How a run ends
 
@@ -77,8 +78,8 @@ or insufficient attempts ends the run instead.
 
 Keep `agent_analysis` logs for **at most seven days**. Configure retention
 at the log destination before enabling the feature; the application does
-not control the lifetime of exported Worker logs. No run history is written
-to SQLite. Admission rows are separate from traces.
+not control the lifetime of exported Worker logs. Requests without a recovery
+key leave no run history in SQLite. Admission rows are separate from traces.
 
 The backend bypasses the general HTTP logger for `/agent/*`. The frontend
 filters agent network breadcrumbs and request URLs in Sentry and masks

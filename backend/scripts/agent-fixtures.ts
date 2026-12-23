@@ -43,6 +43,7 @@ import { runMatchFixtures } from './agent-match-fixtures';
 import { runRetryFixtures } from './agent-retry-fixtures';
 import { runAgentToolFixtures } from './agent-tool-fixtures';
 import { checkSteps } from './agent-trace-fixtures';
+import { checkAgentWorker } from './agent-worker-fixtures';
 
 async function main() {
   const dir = await mkdtemp(join(tmpdir(), 'pravah-agent-'));
@@ -135,6 +136,7 @@ async function main() {
   try {
     await migrate(db, { migrationsFolder: 'src/db/migrations' });
     await seedAgentFixtures(db);
+    await checkAgentWorker(db, env, tokens);
     await runMatchFixtures(db, async (input, actor) =>
       post(input, actor, env, {}, '/agent/matches'),
     );

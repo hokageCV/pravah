@@ -4,9 +4,16 @@ import { z } from 'zod';
 import { createDb } from '@/db';
 import type { AppBindings } from '@/lib/types';
 import { reserveModelCall } from './agent.admission';
+import {
+  type ActiveAnalysisRun,
+  analysisBinding,
+  openAnalysisRun,
+  replyAnalysisResult,
+} from './agent.analysis-run';
 import { type AgentConfig, agentConfig, estimatedCost } from './agent.config';
 import { buildHabitContext } from './agent.context';
 import { runDeadline } from './agent.deadline';
+import { agentFingerprint } from './agent.fingerprint';
 import { runAgentLoop } from './agent.loop';
 import { matchHabits, matchInput } from './agent.matches';
 import { type AgentModel, createAgentModel } from './agent.model';
@@ -16,6 +23,11 @@ import {
   promptVersion,
 } from './agent.model-context';
 import { groundObservation, renderAnalysis } from './agent.observations';
+import {
+  type AgentRunResult,
+  agentRequestKeySchema,
+  createAgentRunStore,
+} from './agent.run-store';
 import { type AgentStep, safeUsage } from './agent.steps';
 import { dispatchAgentTool } from './agent.tools';
 
@@ -24,7 +36,7 @@ const maxQuestionBytes = 800;
 const bodyTimeoutMs = 5_000;
 const disclosurePath = '/agent/disclosure';
 export const disclosure = {
-  version: 'habit-analysis-openai-v3',
+  version: 'habit-analysis-openai-v4',
   provider: 'OpenAI',
   purpose: 'Analyze the recent logging pattern for one habit.',
   sends: [
@@ -37,7 +49,9 @@ export const disclosure = {
   processing:
     'Pravah requests that OpenAI not store the completion (store: false). OpenAI may retain API data under its data controls: https://platform.openai.com/docs/guides/your-data',
   optIn:
-    'Consent applies to one request. Only submit consent: true with the current disclosureVersion after reading this disclosure and choosing to send the data. Ask again for each request.',
+    'Only submit consent: true with the current disclosureVersion after reading this disclosure and choosing to send the data. Ask for consent for each new analysis.',
+  recovery:
+    'If you send an Idempotency-Key, Pravah keeps an input fingerprint, tool progress, redacted execution events and the final response for up to 24 hours of retry access. Pravah does not save the question. To retry, sign in and submit the same key, input and consent. A retry can replay the saved result or resume the analysis and send the question to OpenAI again. Expired data is deleted by periodic cleanup.',
   maxBodyBytes,
   maxQuestionBytes,
 };
@@ -219,6 +233,18 @@ export function analyzeHabit({
         );
       }
 
+      const requestKey = c.req.header('Idempotency-Key');
+      if (
+        requestKey !== undefined &&
+        !agentRequestKeySchema.safeParse(requestKey).success
+      ) {
+        telemetry.outcome = 'invalid_request_key';
+        return c.json(
+          { error: 'Invalid Idempotency-Key' },
+          HttpStatusCodes.BAD_REQUEST,
+        );
+      }
+
       const body = await readAgentBody(c.req.raw, analysisInput);
       if (body.status === 'unsupported') {
         telemetry.outcome = 'unsupported_input';
@@ -265,10 +291,46 @@ export function analyzeHabit({
       telemetry.outcome = context.status;
       if (context.status === 'not_found')
         return c.json({ error: 'Habit not found' }, HttpStatusCodes.NOT_FOUND);
-      if (context.status !== 'ready')
-        return c.json({ source: 'unavailable', reason: context.status });
+      if (context.status !== 'ready') {
+        return c.json(
+          { source: 'unavailable', reason: context.status },
+          requestKey === undefined
+            ? HttpStatusCodes.OK
+            : HttpStatusCodes.CONFLICT,
+        );
+      }
 
       const { facts } = context;
+      let active: ActiveAnalysisRun | undefined;
+      if (requestKey !== undefined) {
+        const [inputFingerprint, binding] = await deadline.wait(() =>
+          Promise.all([
+            agentFingerprint(
+              JSON.stringify([
+                habitId,
+                question,
+                body.input.consent,
+                body.input.disclosureVersion,
+              ]),
+            ),
+            analysisBinding(facts, config),
+          ]),
+        );
+        const opened = await openAnalysisRun(
+          c,
+          createAgentRunStore(database, userId),
+          deadline,
+          requestKey,
+          inputFingerprint,
+          binding,
+        );
+        if (opened instanceof Response) {
+          telemetry.outcome = `run_${opened.status}`;
+          return opened;
+        }
+        active = opened;
+      }
+
       const callModel = async (step: ModelContext) => {
         if (deadline.expired()) return { status: 'timeout' } as const;
         if (c.env.AGENT_ENABLED !== 'true')
@@ -304,21 +366,25 @@ export function analyzeHabit({
         return result;
       };
 
-      const fallback = (reason: string) => {
+      const fallback = (
+        reason: string,
+        status: number = HttpStatusCodes.OK,
+      ): AgentRunResult => {
         telemetry.outcome = reason;
-        return c.json({ source: 'facts', ...renderAnalysis(facts) });
+        return { status, body: { source: 'facts', ...renderAnalysis(facts) } };
       };
-      try {
+
+      const analyze = async (): Promise<AgentRunResult> => {
         const modelContext = await deadline.wait(() =>
           buildModelContext(config, question, facts, {}, 'initial'),
         );
         telemetry.contextBudget = modelContext.budget;
         if (modelContext.status === 'overflow') {
           telemetry.outcome = 'context_overflow';
-          return c.json(
-            { error: 'Model context is too large' },
-            HttpStatusCodes.REQUEST_TOO_LONG,
-          );
+          return {
+            status: HttpStatusCodes.REQUEST_TOO_LONG,
+            body: { error: 'Model context is too large' },
+          };
         }
         const result = await runAgentLoop({
           initial: modelContext,
@@ -348,14 +414,14 @@ export function analyzeHabit({
               telemetry.finalContextBudget = step.budget;
             return step;
           },
+          persistence: active?.persistence,
         });
         if (
           result.status === 'limited' ||
           result.status === 'admission_unavailable'
         ) {
-          telemetry.outcome = result.status;
-          return c.json(
-            { source: 'facts', ...renderAnalysis(facts) },
+          return fallback(
+            result.status,
             result.status === 'limited'
               ? HttpStatusCodes.TOO_MANY_REQUESTS
               : HttpStatusCodes.SERVICE_UNAVAILABLE,
@@ -365,17 +431,70 @@ export function analyzeHabit({
           const grounded = groundObservation(facts, result.output);
           if (grounded) {
             telemetry.outcome = 'model';
-            return c.json({
-              source: 'model',
-              ...renderAnalysis(facts, grounded.clarification),
-            });
+            return {
+              status: HttpStatusCodes.OK,
+              body: {
+                source: 'model',
+                ...renderAnalysis(facts, grounded.clarification),
+              },
+            };
           }
           return fallback('ungrounded_output');
         }
+        if (active && result.status === 'habit_changed') {
+          telemetry.outcome = result.status;
+          return {
+            status: HttpStatusCodes.CONFLICT,
+            body: { error: 'Habit analysis context changed; use a new key' },
+          };
+        }
+        if (active && result.status === 'model_limit') {
+          telemetry.outcome = result.status;
+          return {
+            status: HttpStatusCodes.SERVICE_UNAVAILABLE,
+            body: { error: 'Habit analysis could not resume' },
+          };
+        }
         return fallback(result.status);
-      } catch {
-        return fallback(deadline.expired() ? 'timeout' : 'provider_error');
+      };
+
+      let response: AgentRunResult;
+      try {
+        response = await analyze();
+      } catch (error) {
+        if (active && !deadline.expired()) throw error;
+        response = fallback(deadline.expired() ? 'timeout' : 'provider_error');
       }
+      if (!active) return replyAnalysisResult(c, response);
+      if (deadline.expired() || telemetry.outcome === 'timeout') {
+        telemetry.outcome = 'timeout';
+        return await active.interrupt(
+          {
+            status: HttpStatusCodes.GATEWAY_TIMEOUT,
+            body: { source: 'unavailable', reason: 'timeout' },
+          },
+          telemetry.steps,
+        );
+      }
+      if (c.env.AGENT_ENABLED !== 'true' || telemetry.outcome === 'disabled') {
+        telemetry.outcome = 'disabled';
+        return await active.finish(
+          {
+            status: HttpStatusCodes.SERVICE_UNAVAILABLE,
+            body: { error: 'Habit analysis is unavailable' },
+          },
+          telemetry.steps,
+        );
+      }
+      if (telemetry.outcome === 'admission_unavailable')
+        return await active.interrupt(
+          {
+            status: HttpStatusCodes.SERVICE_UNAVAILABLE,
+            body: { error: 'Habit analysis is unavailable' },
+          },
+          telemetry.steps,
+        );
+      return await active.finish(response, telemetry.steps);
     } catch {
       if (analysisDeadline?.expired()) {
         telemetry.outcome = 'timeout';

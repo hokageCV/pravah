@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { AgentModel } from './agent.model';
 import { agentTools } from './agent.tools';
 
@@ -23,7 +24,50 @@ type Step =
 
 // Sequence and duration are relative to the enclosing request trace. Never
 // copy a model-supplied tool name, ID, input, result or provider error here.
-export type AgentStep = Step & { sequence: number; durationMs: number };
+export type AgentStepEvent = Step & { durationMs: number };
+export type AgentStep = AgentStepEvent & { sequence: number };
+
+const durationMs = z.number().int().nonnegative();
+const tokens = z.number().int().nonnegative().nullable();
+const stepEvent = z.discriminatedUnion('type', [
+  z.object({
+    type: z.enum(['model', 'final']),
+    outcome: z.enum([
+      'tool_call',
+      'tool_calls',
+      'output',
+      'refusal',
+      'timeout',
+      'invalid_output',
+      'provider_error',
+      'limited',
+      'admission_unavailable',
+      'disabled',
+    ]),
+    durationMs,
+    inputTokens: tokens,
+    outputTokens: tokens,
+  }),
+  z.object({
+    type: z.literal('retry'),
+    outcome: z.enum(['ready', 'stopped']),
+    durationMs,
+  }),
+  z.object({
+    type: z.literal('tool'),
+    outcome: z.enum(['allowed', 'rejected', 'failed']),
+    tool: z.enum([
+      ...(Object.keys(agentTools) as (keyof typeof agentTools)[]),
+      'unknown',
+    ]),
+    durationMs,
+  }),
+]);
+
+// Keep the DB trace allowlisted even when a caller passes extra properties.
+export function redactStep(step: AgentStepEvent): AgentStepEvent {
+  return stepEvent.parse(step);
+}
 
 export function recordStep(steps: AgentStep[], start: number, step: Step) {
   steps.push({

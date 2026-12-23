@@ -1,9 +1,10 @@
 # Habit analysis API (Phase 1)
 
 The Worker can compare the recorded dates for one habit owned by the signed-in
-user. It reads habit data and writes only model-admission reservations. There
-are no goal changes, coaching history or background model calls. See
-[Phase 4](agent-phase-4.md) for local matching, tool turns and current limits.
+user. It records model-admission reservations and supports optional
+[run recovery](agent-phase-5.md). There are no goal changes, conversation
+history or background model calls. See [Phase 4](agent-phase-4.md) for
+local matching and tool turns.
 
 ## Consent and API
 
@@ -21,7 +22,7 @@ are no goal changes, coaching history or background model calls. See
      "habitId": 42,
      "question": "I've been struggling to stay consistent with workouts lately. What should I change?",
      "consent": true,
-      "disclosureVersion": "habit-analysis-openai-v3"
+      "disclosureVersion": "habit-analysis-openai-v4"
    }
    ```
 

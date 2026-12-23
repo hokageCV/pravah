@@ -2,12 +2,18 @@ import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   unique,
 } from 'drizzle-orm/sqlite-core';
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
+import type {
+  AgentRunCheckpoint,
+  AgentRunResult,
+} from '@/modules/agent/agent.run-store';
+import type { AgentStepEvent } from '@/modules/agent/agent.steps';
 
 const timestamps = {
   createdAt: text().default(sql`CURRENT_TIMESTAMP`),
@@ -289,4 +295,46 @@ export const agentReservations = sqliteTable(
   (table) => [
     index('agent_reservations_day_user_idx').on(table.day, table.userId),
   ],
+);
+
+export const agentRuns = sqliteTable(
+  'agent_runs',
+  {
+    id: text().primaryKey(),
+    userId: integer()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    requestKey: text().notNull(),
+    inputFingerprint: text().notNull(),
+    status: text({
+      enum: ['queued', 'running', 'completed', 'failed', 'cancelled'],
+    }).notNull(),
+    checkpoint: text({ mode: 'json' }).$type<AgentRunCheckpoint>(),
+    result: text({ mode: 'json' }).$type<AgentRunResult>(),
+    version: integer().notNull().default(0),
+    attempts: integer().notNull().default(0),
+    stepCount: integer().notNull().default(0),
+    dueAt: integer().notNull(),
+    leaseUntil: integer(),
+    expiresAt: integer().notNull(),
+  },
+  (table) => [
+    unique('agent_runs_owner_request_unique').on(
+      table.userId,
+      table.requestKey,
+    ),
+    index('agent_runs_expiry_idx').on(table.expiresAt, table.id),
+  ],
+);
+
+export const agentSteps = sqliteTable(
+  'agent_steps',
+  {
+    runId: text()
+      .notNull()
+      .references(() => agentRuns.id, { onDelete: 'cascade' }),
+    sequence: integer().notNull(),
+    event: text({ mode: 'json' }).$type<AgentStepEvent>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.runId, table.sequence] })],
 );

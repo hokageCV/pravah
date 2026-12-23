@@ -61,6 +61,17 @@ The local upgrade from `0004` to `0005` preserved an existing user and
 admission reservation and passed `PRAGMA foreign_key_check`. These checks
 do not exercise remote Turso or a live OpenAI endpoint.
 
+### Live provider smoke test
+
+On December 23, 2026, a separate authenticated Hono test used disposable
+local libSQL, the synthetic workout fixture and live `gpt-6-luna`. Both
+OpenAI calls returned `200`. The model requested `get_habit_summary`, then
+finalized with tools disabled. The response reported “3 fewer logged days
+in the recent window (3 vs. 6).” The request took 3,866 ms and used 802
+input and 48 output tokens (estimated $0.000105 at the configured rates).
+Repeating the keyed request returned identical bytes. Changing the question
+under that key returned `409`. Neither request made an additional model call.
+
 ## Persistence and limits
 
 `agent_runs` has a unique `(user_id, request_key)` index. Only the owner can

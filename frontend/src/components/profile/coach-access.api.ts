@@ -9,6 +9,18 @@ export type Review = {
   decision: 'approve' | 'reject' | 'revoke';
 };
 
+export type CoachDisclosure = {
+  version: string;
+  provider: string;
+  purpose: string;
+  sends: string[];
+  excludes: string;
+  processing: string;
+  recovery: string;
+  maxBodyBytes: number;
+  maxQuestionBytes: number;
+};
+
 type Applicant = Pick<Review, 'userId' | 'requestedAt'> & {
   username: string;
   email: string;
@@ -39,15 +51,13 @@ async function agentRequest<T>(
 
 export const coachAccess = {
   status: (signal: AbortSignal) =>
-    agentRequest<{ status: AccessStatus; isAdmin: boolean }>('access', signal),
-  disclosure: (signal: AbortSignal) =>
     agentRequest<{
-      version: string;
-      sends: string[];
-      excludes: string;
-      processing: string;
-      recovery: string;
-    }>('disclosure', signal),
+      status: AccessStatus;
+      isAdmin: boolean;
+      available: boolean;
+    }>('access', signal),
+  disclosure: (signal: AbortSignal) =>
+    agentRequest<CoachDisclosure>('disclosure', signal),
   request: (disclosureVersion: string) =>
     agentRequest('access', undefined, { disclosureVersion }),
   list: (status: 'pending' | 'approved', after: number, signal: AbortSignal) =>

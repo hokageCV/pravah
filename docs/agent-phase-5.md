@@ -24,7 +24,9 @@ to revoke access. Email verification and admin status do not grant coaching.
 The admin can request and approve their own account. A rejected or revoked
 user may submit a new request, which requires another manual review.
 
-`GET /agent/access` returns the caller's status and admin flag.
+`GET /agent/access` returns the caller's status, admin flag and `available`.
+The last flag requires approval, the server switch and valid configuration.
+It does not reserve budget. Analysis checks eligibility again on every request.
 `POST /agent/access` takes the current `disclosureVersion` and only sets `pending`.
 Admins list `GET /agent/access/requests?status=pending&after=0` (or `approved`)
 and send `userId`, `requestedAt` (Unix milliseconds) and `decision` to

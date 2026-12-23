@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { createDb } from '@/db';
 import { users } from '@/db/schema';
 import type { AppBindings } from '@/lib/types';
+import { agentConfig, canUseAgent } from './agent.config';
 import { disclosure } from './agent.controllers';
 
 export const coachAccessInput = z.strictObject({
@@ -42,8 +43,12 @@ export const requireCoachAdmin: MiddlewareHandler<AppBindings> = async (
 };
 
 export function getCoachAccess(c: Context<AppBindings>) {
-  const { coachAccess, role } = c.get('currentUser');
-  return c.json({ status: coachAccess, isAdmin: role === 'admin' });
+  const user = c.get('currentUser');
+  return c.json({
+    status: user.coachAccess,
+    isAdmin: user.role === 'admin',
+    available: canUseAgent(c.env, user) && agentConfig(c.env) !== null,
+  });
 }
 
 export async function requestCoachAccess(c: Context<AppBindings>) {

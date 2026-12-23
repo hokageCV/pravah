@@ -102,9 +102,14 @@ async function main() {
     };
     assert.deepEqual(await status(applicant), {
       status: 'none',
+      available: false,
       isAdmin: false,
     });
-    assert.deepEqual(await status(admin), { status: 'none', isAdmin: true });
+    assert.deepEqual(await status(admin), {
+      status: 'none',
+      isAdmin: true,
+      available: false,
+    });
     assert.equal((await request(pending, applicant)).status, 403);
     assert.equal(
       (await request(reviewPath, applicant, adminDecision)).status,
@@ -158,9 +163,14 @@ async function main() {
       assert.deepEqual(await accepted.json(), { status: 'pending' });
       assert.deepEqual(await status(applicant), {
         status: 'pending',
+        available: false,
         isAdmin: false,
       });
-      assert.deepEqual(await status(admin), { status: 'none', isAdmin: true });
+      assert.deepEqual(await status(admin), {
+        status: 'none',
+        isAdmin: true,
+        available: false,
+      });
       const firstList = await request(pending, admin);
       assert.equal(firstList.status, 200);
       assert.equal(firstList.headers.get('Cache-Control'), 'no-store');
@@ -227,7 +237,20 @@ async function main() {
       assert.deepEqual(await status(admin), {
         status: 'approved',
         isAdmin: true,
+        available: false,
       });
+      env.AGENT_ENABLED = 'true';
+      assert.deepEqual(await status(admin), {
+        status: 'approved',
+        isAdmin: true,
+        available: true,
+      });
+      assert.deepEqual(await status(applicant), {
+        status: 'pending',
+        isAdmin: false,
+        available: false,
+      });
+      env.AGENT_ENABLED = 'false';
     } finally {
       clock.mock.restore();
     }
@@ -272,6 +295,7 @@ async function main() {
     assert.deepEqual(await status(admin), {
       status: 'approved',
       isAdmin: false,
+      available: false,
     });
     assert.equal((await request(pending, admin)).status, 403);
     assert.equal(

@@ -143,7 +143,10 @@ export function HabitList() {
               </button>
             </p>
           )}
-          <ul className='divide-y divide-c-border rounded-2xl border border-c-border bg-c-surface px-4 sm:px-6'>
+          <ul
+            className='ph-no-capture divide-y divide-c-border rounded-2xl border border-c-border bg-c-surface px-4 sm:px-6'
+            data-sentry-block
+          >
             {data.map((habit, index) => (
               <li
                 key={habit.id}

@@ -8,7 +8,7 @@ const { createClient } = requireBackend('@libsql/client') as {
     execute: (query: {
       sql: string;
       args: (string | number)[];
-    }) => Promise<{ rowsAffected: number }>;
+    }) => Promise<{ rowsAffected: number; rows: Record<string, unknown>[] }>;
     close: () => void;
   };
 };
@@ -47,6 +47,27 @@ export async function seedAdmin(email: string): Promise<void> {
     [email],
   );
   if (result.rowsAffected !== 1) throw new Error('Admin fixture not found');
+}
+
+export async function approveCoach(email: string) {
+  const result = await executeFixture(
+    "UPDATE users SET coach_access = 'approved', coach_requested_at = unixepoch() * 1000 WHERE email = ?",
+    [email],
+  );
+  if (result.rowsAffected !== 1) throw new Error('Coach fixture not found');
+}
+
+export async function coachCounts(email: string) {
+  const { rows } = await executeFixture(
+    `SELECT
+      (SELECT count(*) FROM agent_runs WHERE user_id = users.id) AS runs,
+      (SELECT count(*) FROM agent_reservations WHERE user_id = users.id) AS reservations,
+      (SELECT count(*) FROM goals JOIN habits ON habits.id = goals.habit_id WHERE habits.user_id = users.id) AS goals,
+      (SELECT count(*) FROM habit_logs JOIN habits ON habits.id = habit_logs.habit_id WHERE habits.user_id = users.id) AS logs
+     FROM users WHERE email = ?`,
+    [email],
+  );
+  return rows[0];
 }
 
 export async function seedTelegramLink(email: string): Promise<void> {

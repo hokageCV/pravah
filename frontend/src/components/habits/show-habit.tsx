@@ -4,13 +4,14 @@ import type { DriveStep } from 'driver.js';
 import type { Habit } from '../../types';
 import { capitalize } from '../../utils/text';
 import { useAuthStore } from '../auth/auth.store';
-import { GoalList } from '../goals/goal-list';
 import { useGoalStore } from '../goals/goal.store';
+import { GoalList } from '../goals/goal-list';
 import { fetchGoals } from '../goals/goals.api';
 import { CreateLog } from '../logs/create-log';
 import { LogGraph } from '../logs/log-graph';
 import { usePageTour } from '../tour/use-page-tour';
 import { useHabitStore } from './habit.store';
+import { HabitCoach } from './habit-coach';
 import { deleteHabit } from './habits.api';
 import { useHabit } from './use-habit';
 
@@ -78,7 +79,10 @@ export default function ShowHabit() {
   });
 
   return (
-    <main className='mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10'>
+    <main
+      className='ph-no-capture mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10'
+      data-sentry-block
+    >
       <Link to='/' className={textLink}>
         ← All habits
       </Link>
@@ -149,6 +153,12 @@ export default function ShowHabit() {
             </div>
           </header>
           {deletion.error && <p role='alert'>{deletion.error.message}</p>}
+          {habitQuery.isSuccess &&
+            !habitQuery.isPlaceholderData &&
+            user?.id === habit.userId &&
+            habit.isActive === true && (
+              <HabitCoach key={`${user.id}:${id}`} habit={habit} />
+            )}
           <section className='pt-6 pb-8 sm:pb-10'>
             <div className='mb-2 flex items-baseline justify-between gap-4'>
               <h2 className='font-semibold text-c-text'>

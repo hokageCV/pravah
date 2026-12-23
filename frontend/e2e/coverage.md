@@ -1,7 +1,6 @@
 # Browser E2E coverage
 
-The app has five API modules (auth, habits, goals, habit logs, groups) and
-routes for account, habit, goal, group, profile, and informational views.
+The app has routes for account, habit, goal, group, profile, and informational views.
 This checklist tracks user-visible workflows, not every possible input
 combination or every backend endpoint in isolation.
 
@@ -16,6 +15,7 @@ combination or every backend endpoint in isolation.
 | Groups | Create, invite/search members, share habits, fresh member login, outsider excluded | `groups.spec.ts` |
 | Groups | Three members (owner + two members), cross-user progress, remove shared habit, delete group | `group-lifecycle.spec.ts` |
 | Profile | Account details; coach request, rejection, re-request, approval and revocation in separate member and admin sessions | `profile.spec.ts` |
+| Habit coach | Access, consent, lost responses, replay, results, run controls and privacy | `habit-coach.spec.ts`, `coach.spec.ts`, `agent-privacy.test.mjs` |
 | Appearance | Dark/light toggle | `profile.spec.ts` |
 | Info routes | About, anonymous welcome | `profile.spec.ts`; share/clipboard and unknown-route fallback not yet covered |
 

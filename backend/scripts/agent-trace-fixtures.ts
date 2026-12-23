@@ -21,6 +21,14 @@ export function checkSteps(steps: AgentStep[]) {
       common.push('tool');
     } else if (step.type !== 'retry') {
       common.push('inputTokens', 'outputTokens');
+      if (
+        step.outcome === 'provider_error' &&
+        step.providerStatus !== undefined
+      ) {
+        common.push('providerStatus');
+      }
+      if (step.outcome === 'provider_error' && step.providerCode !== undefined)
+        common.push('providerCode');
     }
     assert.deepEqual(Object.keys(step).sort(), common.sort());
   }

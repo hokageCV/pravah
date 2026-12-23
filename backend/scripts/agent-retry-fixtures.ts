@@ -3,6 +3,8 @@ import type { createDb } from '../src/db';
 import type { AgentTrace } from '../src/modules/agent/agent.controllers';
 import { createAgentModel } from '../src/modules/agent/agent.model';
 import { createAgentRoutes } from '../src/modules/agent/agent.routes';
+import { createAgentRunStore } from '../src/modules/agent/agent.run-store';
+import { redactStep } from '../src/modules/agent/agent.steps';
 import {
   clock,
   fewerOutput,
@@ -27,11 +29,13 @@ export async function runRetryFixtures(
       bindings = { ...env, AGENT_USER_DAILY_CALLS: '100' },
       now = clock,
       status = 200,
+      key,
     }: {
       signal?: AbortSignal;
       bindings?: typeof env;
       now?: typeof clock;
       status?: number;
+      key?: string;
     } = {},
   ) {
     const traces: AgentTrace[] = [];
@@ -53,6 +57,7 @@ export async function runRetryFixtures(
           headers: {
             authorization: `Bearer ${token}`,
             'content-type': 'application/json',
+            ...(key ? { 'idempotency-key': key } : {}),
           },
           body: JSON.stringify(body),
           signal,
@@ -85,7 +90,13 @@ export async function runRetryFixtures(
 
   function unavailable(delay: string) {
     return Response.json(
-      { error: { message: 'PRIVATE_RETRY_ERROR', type: 'rate_limit_error' } },
+      {
+        error: {
+          message: 'PRIVATE_RETRY_ERROR',
+          type: 'rate_limit_error',
+          code: 'rate_limit_exceeded',
+        },
+      },
       { status: 429, headers: { 'Retry-After': delay } },
     );
   }
@@ -109,6 +120,10 @@ export async function runRetryFixtures(
     recovered.trace.steps.map((step) => step.outcome),
     ['provider_error', 'ready', 'output'],
   );
+  const [retryStep] = recovered.trace.steps;
+  assert(retryStep.outcome === 'provider_error');
+  assert.equal(retryStep.providerStatus, 429);
+  assert.equal(retryStep.providerCode, 'rate_limit_exceeded');
   assert.equal(recovered.analysis.source, 'model');
   assert.equal(recovered.trace.estimatedCostMicroUsd, reserve + 54);
   assert.equal(recovered.trace.inputTokens, null);
@@ -125,6 +140,46 @@ export async function runRetryFixtures(
   });
   assert.equal(disconnected.attempts, 1);
   assert.equal(disconnected.trace.outcome, 'provider_error');
+  const [transportStep] = disconnected.trace.steps;
+  assert(transportStep.outcome === 'provider_error');
+  assert.equal(transportStep.providerStatus, 'transport');
+
+  const privateMarker = 'PRIVATE_PROVIDER_METADATA';
+  const unauthorized = await run(
+    async () =>
+      Response.json(
+        { error: { message: privateMarker, code: privateMarker } },
+        { status: 401, headers: { 'x-request-id': privateMarker } },
+      ),
+    { key: 'provider-status-401' },
+  );
+  assert.equal(unauthorized.attempts, 1);
+  assert(unauthorized.runId);
+  const [failure] = unauthorized.trace.steps;
+  assert(failure.outcome === 'provider_error');
+  assert.equal(failure.providerStatus, 401);
+  const savedSteps = await createAgentRunStore(db, 1).readSteps(
+    unauthorized.runId,
+  );
+  assert.deepEqual(savedSteps, [failure]);
+  assert(
+    !JSON.stringify([
+      unauthorized.trace,
+      savedSteps,
+      unauthorized.analysis,
+    ]).includes(privateMarker),
+  );
+  const { providerStatus: _, sequence: _sequence, ...redacted } = failure;
+  for (const invalid of [privateMarker, 399, 600, 401.5]) {
+    assert.deepEqual(
+      redactStep({ ...failure, providerStatus: invalid }),
+      redacted,
+    );
+  }
+  assert.deepEqual(redactStep({ ...failure, outcome: 'output' }), {
+    ...redacted,
+    outcome: 'output',
+  });
 
   const request = new AbortController();
   const cancelled = await run(

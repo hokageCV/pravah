@@ -28,12 +28,36 @@ type AgentUsage = {
   outputTokens: number | undefined;
 };
 
+export const providerStatusSchema = z.union([
+  z.number().int().min(400).max(599),
+  z.enum(['transport', 'client']),
+]);
+
+// Never propagate free-form provider metadata. Only these known categories
+// help distinguish credential, request, model and account failures.
+export const providerCodeSchema = z.enum([
+  'invalid_api_key',
+  'insufficient_quota',
+  'model_not_found',
+  'unsupported_country_region_territory',
+  'unsupported_parameter',
+  'unsupported_value',
+  'invalid_request_error',
+  'rate_limit_exceeded',
+  'missing_scope',
+]);
+
 type ModelResult = (
   | { status: 'tool_call'; call: AgentToolCall }
   | { status: 'tool_calls'; calls: AgentToolCall[] }
   | { status: 'output'; output: unknown }
   | { status: 'refusal' | 'timeout' | 'invalid_output' }
-  | { status: 'provider_error'; retryInMs?: number }
+  | {
+      status: 'provider_error';
+      retryInMs?: number;
+      providerStatus?: z.infer<typeof providerStatusSchema>;
+      providerCode?: z.infer<typeof providerCodeSchema>;
+    }
 ) & { usage?: AgentUsage };
 
 export type AgentModel = (
@@ -68,10 +92,11 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
   return async (config, content, parentSignal) => {
     const signal = parentSignal ?? AbortSignal.timeout(config.AGENT_TIMEOUT_MS);
     if (signal.aborted) return { status: 'timeout' };
+    let transportFailed = false;
     const openai = createOpenAI({
       apiKey: config.AGENT_API_KEY,
       baseURL: 'https://api.openai.com/v1',
-      fetch: (input, init) => {
+      fetch: async (input, init) => {
         signal.throwIfAborted();
         // Bound the actual serialized payload (including the structured output
         // schema), leaving room for provider-side token framing.
@@ -82,7 +107,18 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
             inputTokenReserve
         )
           throw new Error('Agent input budget exceeded');
-        return fetcher(input, { ...init, redirect: 'error' });
+        // Workers with our compatibility date reject redirect: 'error'.
+        // Never forward the Authorization header or habit data to a new URL.
+        let response: Response;
+        try {
+          response = await fetcher(input, { ...init, redirect: 'manual' });
+        } catch (error) {
+          transportFailed = true;
+          throw error;
+        }
+        if (response.status >= 300 && response.status < 400)
+          throw new Error('Unexpected provider redirect');
+        return response;
       },
     });
     let usage: AgentUsage | undefined;
@@ -209,15 +245,32 @@ export function createAgentModel(fetcher: typeof fetch = fetch): AgentModel {
         (APICallError.isInstance(error) && error.statusCode === 200)
       )
         return { status: 'invalid_output', usage };
+      let providerStatus: z.infer<typeof providerStatusSchema> = transportFailed
+        ? 'transport'
+        : 'client';
       if (APICallError.isInstance(error)) {
+        const status = providerStatusSchema.safeParse(error.statusCode);
+        if (status.success && typeof status.data === 'number') {
+          providerStatus = status.data;
+        }
         const delay = retryDelayMs(
           error.statusCode,
           error.responseHeaders?.['retry-after'],
         );
-        if (delay !== null)
-          return { status: 'provider_error', usage, retryInMs: delay };
+        const metadata = z
+          .object({
+            error: z.object({ code: providerCodeSchema }),
+          })
+          .safeParse(error.data);
+        return {
+          status: 'provider_error',
+          usage,
+          providerStatus,
+          ...(metadata.success && { providerCode: metadata.data.error.code }),
+          ...(delay !== null && { retryInMs: delay }),
+        };
       }
-      return { status: 'provider_error', usage };
+      return { status: 'provider_error', usage, providerStatus };
     }
   };
 }

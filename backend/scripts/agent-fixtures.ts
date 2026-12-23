@@ -428,7 +428,7 @@ async function main() {
     script = createAgentModel(async (url, init) => {
       outboundCalls++;
       assert.equal(String(url), 'https://api.openai.com/v1/chat/completions');
-      assert.equal(init?.redirect, 'error');
+      assert.equal(init?.redirect, 'manual');
       assert.equal(typeof init?.body, 'string');
       requests.push(init?.body as string);
       const payload = JSON.parse(init?.body as string);

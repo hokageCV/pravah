@@ -10,7 +10,11 @@ import {
   restoreLoopCall,
   safeLoopCall,
 } from './agent.loop-checkpoint';
-import type { AgentModel } from './agent.model';
+import {
+  type AgentModel,
+  providerStatusSchema,
+  providerCodeSchema,
+} from './agent.model';
 import {
   type AgentToolCall,
   type AgentToolHistory,
@@ -206,10 +210,20 @@ export async function runAgentLoop({
     await save();
     const started = performance.now();
     const result = await callModel(step);
+    const providerStatus =
+      result.status === 'provider_error'
+        ? providerStatusSchema.safeParse(result.providerStatus).data
+        : undefined;
+    const providerCode =
+      result.status === 'provider_error'
+        ? providerCodeSchema.safeParse(result.providerCode).data
+        : undefined;
     recordStep(steps, started, {
       type: step.content.tools ? 'model' : 'final',
       outcome: result.status,
       ...safeUsage(result.usage),
+      ...(providerStatus === undefined ? {} : { providerStatus }),
+      ...(providerCode === undefined ? {} : { providerCode }),
     });
     if (
       result.status === 'provider_error' &&

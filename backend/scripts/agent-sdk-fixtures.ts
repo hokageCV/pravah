@@ -47,7 +47,7 @@ export async function runAgentSdkFixtures(
       requests++;
       body = String(init?.body);
       assert.equal(String(url), 'https://api.openai.com/v1/chat/completions');
-      assert.equal(init?.redirect, 'error');
+      assert.equal(init?.redirect, 'manual');
       return response();
     });
     const result = await model(config, context.content);
@@ -68,6 +68,11 @@ export async function runAgentSdkFixtures(
   }
 
   const directResponse = () => scriptedOpenAI(JSON.stringify(fewerOutput));
+  const redirected = await run(initial, () =>
+    Response.redirect('https://example.invalid/redirect', 307),
+  );
+  assert.equal(redirected.result.status, 'provider_error');
+  assert(!JSON.stringify(redirected.result).includes('example.invalid'));
   const { result: direct, payload: initialPayload } = await run(
     initial,
     directResponse,
@@ -405,14 +410,12 @@ export async function runAgentSdkFixtures(
       sent = true;
       return directResponse();
     });
-    assert.equal(
-      (
-        await guarded(config, {
-          ...exact.content,
-          system: `${exact.content.system}x`,
-        })
-      ).status,
-      'provider_error',
+    assert.deepEqual(
+      await guarded(config, {
+        ...exact.content,
+        system: `${exact.content.system}x`,
+      }),
+      { status: 'provider_error', providerStatus: 'client', usage: undefined },
     );
     assert.equal(sent, false);
   }

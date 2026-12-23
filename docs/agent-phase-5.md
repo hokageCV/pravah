@@ -114,6 +114,64 @@ input and 48 output tokens (estimated $0.000105 at the configured rates).
 Repeating the keyed request returned identical bytes. Changing the question
 under that key returned `409`. Neither request made an additional model call.
 
+## Deployed recovery verification — December 23, 2026
+
+**Production.** Verified migration `0006`, foreign keys, the 15-minute
+pruning trigger and both Telegram triggers. The deployed limits were five
+model attempts per user per UTC day and $0.25 in shared daily reservations.
+At the configured rates, each attempt reserves $0.000506. The existing test
+credential was installed temporarily as a Worker secret; rotation is pending.
+
+With coaching off, the approved synthetic account received `503` for search
+and analysis. With coaching on, its search succeeded. An unapproved account
+received `503` on search and analysis before any reservation, and could not
+replay the approved account's result or obtain its run ID.
+
+The first consented workout returned a factual fallback after `provider_error`.
+One reservation was recorded; actual provider usage was unavailable. Replay
+returned identical bytes and a changed question returned `409`, with no
+additional reservations. The saved run expires at **2026-12-24 07:01:14.287
+UTC**. The next pruning tick is **07:15 UTC**. A read-only check of both
+tables is scheduled for 07:18 UTC. The run reference is kept outside Git.
+
+A second consented run identified a transport failure. Local `workerd`
+reproduced the cause: the deployed compatibility settings rejected
+`redirect: 'error'` before sending the request. The adapter now uses
+`manual` and rejects 3xx responses. A local Worker test with a synthetic
+outbound service accepted a normal response and rejected a 307. Failure
+events retain only a bounded status or category and allowlisted error code
+alongside timing and usage. No raw provider messages or headers are stored.
+
+Worker `825cee91-4e1c-489b-a207-084bce783249` passed the live workout test
+after the fix. Two model calls and one allowed read produced a model-assisted
+comparison of six prior and three recent logged days. The calls used 802
+input and 48 output tokens (estimated **$0.0001042** at configured rates).
+Identical replay and the `409` conflict added no reservations. Including
+both earlier fallback attempts, four reservations totaled **$0.002024**.
+Reservations are budget accounting, not an invoice. Both diagnostic runs
+were deleted; the original expiry control remains. Verified coaching off
+on version `2e059683-7961-4864-9433-ca43d8f5bc4f` with all three triggers.
+
+**Isolated Worker and development Turso.** A temporary Worker used synthetic
+accounts and scripted SDK responses. A run-specific insert failure rolled
+back the second read's checkpoint. The saved list result, two events and
+three remaining slots each for tools and model attempts survived. A busy
+retry returned `202` with `Retry-After`. After lease expiry, two authenticated
+retries returned `202` and `200`. Only one reclaimed the run, with one new
+reservation and two slots of each kind left before the final response. The
+ordered events were `tool_calls`, `allowed`, `allowed`, `output`. The script
+checked both tool results against the saved call IDs. Replay and conflict
+added no reservations.
+
+On separate runs, cancellation after revocation returned `204` and prevented
+a stale completion; owner deletion returned `204` and removed the steps.
+Foreign cancellation and deletion returned `404`. Shortening only a test
+run's expiry produced `410` with no new reservation. Invoking the real
+scheduled handler removed its run and steps and preserved a control run.
+The scripted checks cost $0 in provider usage. The temporary Worker, test
+accounts, reservations and database test objects were removed; development
+remains migrated to `0006`.
+
 ## Persistence and limits
 
 `agent_runs` has a unique `(user_id, request_key)` index. Only the owner can

@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import type { AgentModel } from './agent.model';
+import {
+  type AgentModel,
+  providerStatusSchema,
+  providerCodeSchema,
+} from './agent.model';
 import { agentTools } from './agent.tools';
 
 type ModelResult = Awaited<ReturnType<AgentModel>>;
@@ -8,12 +12,20 @@ type Step =
   | {
       type: 'model' | 'final';
       outcome:
-        | ModelResult['status']
+        | Exclude<ModelResult['status'], 'provider_error'>
         | 'limited'
         | 'admission_unavailable'
         | 'disabled';
       inputTokens: number | null;
       outputTokens: number | null;
+    }
+  | {
+      type: 'model' | 'final';
+      outcome: 'provider_error';
+      inputTokens: number | null;
+      outputTokens: number | null;
+      providerStatus?: z.infer<typeof providerStatusSchema>;
+      providerCode?: z.infer<typeof providerCodeSchema>;
     }
   | { type: 'retry'; outcome: 'ready' | 'stopped' }
   | {
@@ -29,9 +41,15 @@ export type AgentStep = AgentStepEvent & { sequence: number };
 
 const durationMs = z.number().int().nonnegative();
 const tokens = z.number().int().nonnegative().nullable();
-const stepEvent = z.discriminatedUnion('type', [
+const modelFields = {
+  type: z.enum(['model', 'final']),
+  durationMs,
+  inputTokens: tokens,
+  outputTokens: tokens,
+};
+const stepEvent = z.union([
   z.object({
-    type: z.enum(['model', 'final']),
+    ...modelFields,
     outcome: z.enum([
       'tool_call',
       'tool_calls',
@@ -39,14 +57,16 @@ const stepEvent = z.discriminatedUnion('type', [
       'refusal',
       'timeout',
       'invalid_output',
-      'provider_error',
       'limited',
       'admission_unavailable',
       'disabled',
     ]),
-    durationMs,
-    inputTokens: tokens,
-    outputTokens: tokens,
+  }),
+  z.object({
+    ...modelFields,
+    outcome: z.literal('provider_error'),
+    providerStatus: providerStatusSchema.optional().catch(undefined),
+    providerCode: providerCodeSchema.optional().catch(undefined),
   }),
   z.object({
     type: z.literal('retry'),
@@ -65,8 +85,13 @@ const stepEvent = z.discriminatedUnion('type', [
 ]);
 
 // Keep the DB trace allowlisted even when a caller passes extra properties.
-export function redactStep(step: AgentStepEvent): AgentStepEvent {
-  return stepEvent.parse(step);
+export function redactStep(step: unknown): AgentStepEvent {
+  const event = stepEvent.parse(step);
+  if (event.outcome === 'provider_error') {
+    if (event.providerStatus === undefined) delete event.providerStatus;
+    if (event.providerCode === undefined) delete event.providerCode;
+  }
+  return event;
 }
 
 export function recordStep(steps: AgentStep[], start: number, step: Step) {

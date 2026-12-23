@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import type { AppBindings } from '@/lib/types';
-import type { AgentConfig } from './agent.config';
+import { type AgentConfig, canUseAgent } from './agent.config';
 import type { HabitFacts } from './agent.context';
 import { runDeadline } from './agent.deadline';
 import { agentFingerprint } from './agent.fingerprint';
@@ -73,7 +73,7 @@ function pendingResponse(c: Context<AppBindings>, dueAt: number) {
 }
 
 function replyForRun(c: Context<AppBindings>, run: AgentRun) {
-  if (c.env.AGENT_ENABLED !== 'true')
+  if (!canUseAgent(c.env, c.get('currentUser').id))
     return c.json(unavailable, HttpStatusCodes.SERVICE_UNAVAILABLE);
   if (run.status === 'completed' || run.status === 'failed') {
     return run.result
@@ -191,7 +191,7 @@ export async function openAnalysisRun(
       if (
         durable.remaining.modelCalls === 0 ||
         lease.attempts >= maxAgentRunAttempts ||
-        c.env.AGENT_ENABLED !== 'true'
+        !canUseAgent(c.env, c.get('currentUser').id)
       ) {
         await cleanup.wait(() =>
           write({ status: 'failed', result }, steps.slice(savedSteps)),

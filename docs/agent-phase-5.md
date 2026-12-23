@@ -4,6 +4,17 @@ Recovery starts with an authenticated client retry. A scheduled Worker only
 deletes expired data. This lets the client supply the question again without
 keeping a copy in the database or initiating background calls to OpenAI.
 
+## Owner-only pilot
+
+The Worker compares the authenticated account with `AGENT_OWNER_USER_ID`
+on every search and analysis request, including retries and completed
+replays. A missing or invalid owner setting, a different account, and
+`AGENT_ENABLED=false` all return `503` before looking up a habit or run.
+The disclosure remains public. Run owners can still cancel and delete their
+own runs after losing pilot access or while coaching is disabled.
+Worker bindings are deployment settings. Turning coaching off blocks requests
+served by the updated Worker; it cannot recall calls from an earlier deployment.
+
 ## Client flow
 
 1. Show `GET /agent/disclosure` and get consent for the analysis. Follow
@@ -48,6 +59,10 @@ The first covers one-shot behavior, browser preflight, authenticated run
 controls and separate cron dispatch. The recovery suite uses temporary
 libSQL databases and scripted responses through the pinned SDK:
 
+- A second account cannot search or analyze even its own habit. Revoking
+  pilot access blocks completed replay and eligible recovery without changing
+  runs, steps, reservations or model call counts. Run owners retain cancellation
+  and deletion access. These local checks incur no provider cost.
 - Interrupt the workout batch after listing habits. Race two clients at
   lease expiry. One resumes, reads the summary and finalizes. The list
   runs once, with three model slots and three tool slots left at interruption.
@@ -111,8 +126,12 @@ Other expressions do nothing.
    tables and indexes. Verify foreign keys are enforced and the target supports
    `unixepoch('subsec')`, JSON extraction and write transactions.
 2. Copy the trigger list from `wrangler.toml.example` into the deployment's
-   `wrangler.toml`. Deploy the Worker with `pnpm run deploy` and verify all
-   three triggers. Test with synthetic data before enabling opted-in traffic.
+   `wrangler.toml`. Check the [owner ID and spend limits](agent-phase-1.md#worker-setup-budget-and-rollback)
+   and start with `AGENT_ENABLED=false`. Deploy the Worker with `pnpm run deploy`
+   and verify the deployed version and all three triggers. Confirm the owner's
+   analysis returns `503` while disabled. After enabling, verify a second
+   authenticated account receives `503` even for its own habit before sending
+   a consented owner request.
 3. To pause coaching, set `AGENT_ENABLED=false` and redeploy. Keep cleanup
    enabled. For a full rollback, restore the old trigger list along with the
    old Worker: its fallback treats unknown triggers as Telegram pruning.

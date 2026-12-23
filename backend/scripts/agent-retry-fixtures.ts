@@ -2,19 +2,20 @@ import assert from 'node:assert/strict';
 import type { AgentTrace } from '../src/modules/agent/agent.controllers';
 import { createAgentModel } from '../src/modules/agent/agent.model';
 import { createAgentRoutes } from '../src/modules/agent/agent.routes';
-import { checkSteps } from './agent-trace-fixtures';
 import {
   clock,
   fewerOutput,
   type fixtureEnv,
   scriptedOpenAI,
 } from './agent-fixture-data';
+import { checkSteps } from './agent-trace-fixtures';
 
 export async function runRetryFixtures(
   env: ReturnType<typeof fixtureEnv>,
   token: string,
   body: unknown,
   reserve: number,
+  countReservations: () => Promise<number>,
 ) {
   async function run(
     transport: typeof fetch,
@@ -70,6 +71,7 @@ export async function runRetryFixtures(
       attempts: payloads.length,
       payloads,
       trace,
+      runId: response.headers.get('X-Agent-Run-Id'),
       analysis: await response.json<{
         source: string;
         facts?: unknown;
@@ -198,17 +200,27 @@ export async function runRetryFixtures(
   });
   assert.equal(unavailableFacts.trace.outcome, 'timeout');
 
-  const disabledBindings = { ...env, AGENT_USER_DAILY_CALLS: '100' };
-  const disabled = await run(
-    async () => {
-      disabledBindings.AGENT_ENABLED = 'false';
-      return unavailable('0');
-    },
-    { bindings: disabledBindings },
-  );
-  assert.equal(disabled.attempts, 1);
-  assert.equal(disabled.analysis.source, 'facts');
-  assert.equal(disabled.trace.outcome, 'disabled');
+  for (const [binding, value] of [
+    ['AGENT_ENABLED', 'false'],
+    ['AGENT_OWNER_USER_ID', '2'],
+  ] as const) {
+    const bindings = { ...env, AGENT_USER_DAILY_CALLS: '100' };
+    const before = await countReservations();
+    const denied = await run(
+      async () => {
+        bindings[binding] = value;
+        return unavailable('0');
+      },
+      { bindings, status: 503 },
+    );
+    assert.equal(denied.attempts, 1);
+    assert.equal(denied.runId, null);
+    assert.deepEqual(denied.analysis, {
+      error: 'Habit analysis is unavailable',
+    });
+    assert.equal(denied.trace.outcome, 'disabled');
+    assert.equal(await countReservations(), before + 1);
+  }
 
   function toolReply(id: string, name: string, args: string) {
     return () =>

@@ -54,49 +54,54 @@ export async function checkAgentWorker(
 
   const owner = createAgentRunStore(db, 1);
   const key = 'worker-cancellation';
-  const opened = await owner.open({
-    requestKey: key,
-    inputFingerprint: '0'.repeat(64),
-    checkpoint: {
-      version: 1,
-      remaining: { modelCalls: 4, toolCalls: 4 },
-      state: null,
-    },
-  });
-  assert.equal(opened.status, 'created');
-  const claim = await owner.claim(opened.run.id);
-  assert.equal(claim.status, 'claimed');
-  const manage = (
-    method: 'POST' | 'DELETE',
-    token?: string,
-    requestKey = key,
-  ) =>
-    worker.fetch(
-      new Request(
-        `https://api.example/agent/analysis${method === 'POST' ? '/cancel' : ''}`,
-        {
-          method,
-          headers: {
-            'Idempotency-Key': requestKey,
-            ...(token && { Authorization: `Bearer ${token}` }),
+  for (const overrides of [
+    { AGENT_ENABLED: 'false' },
+    { AGENT_OWNER_USER_ID: '2' },
+  ]) {
+    const opened = await owner.open({
+      requestKey: key,
+      inputFingerprint: '0'.repeat(64),
+      checkpoint: {
+        version: 1,
+        remaining: { modelCalls: 4, toolCalls: 4 },
+        state: null,
+      },
+    });
+    assert.equal(opened.status, 'created');
+    const claim = await owner.claim(opened.run.id);
+    assert.equal(claim.status, 'claimed');
+    const manage = (
+      method: 'POST' | 'DELETE',
+      token?: string,
+      requestKey = key,
+    ) =>
+      worker.fetch(
+        new Request(
+          `https://api.example/agent/analysis${method === 'POST' ? '/cancel' : ''}`,
+          {
+            method,
+            headers: {
+              'Idempotency-Key': requestKey,
+              ...(token && { Authorization: `Bearer ${token}` }),
+            },
           },
-        },
-      ),
-      { ...env, PORT: String(env.PORT), AGENT_ENABLED: 'false' },
+        ),
+        { ...env, ...overrides, PORT: String(env.PORT) },
+      );
+    for (const method of ['POST', 'DELETE'] as const) {
+      assert.equal((await manage(method)).status, 401);
+      assert.equal((await manage(method, tokens[1])).status, 404);
+      assert.equal((await manage(method, tokens[0], 'bad key')).status, 400);
+    }
+    assert.equal((await manage('POST', tokens[0])).status, 204);
+    assert.equal(
+      await owner.commit(claim.run, {
+        status: 'completed',
+        result: { status: 200, body: {} },
+      }),
+      null,
     );
-  for (const method of ['POST', 'DELETE'] as const) {
-    assert.equal((await manage(method)).status, 401);
-    assert.equal((await manage(method, tokens[1])).status, 404);
-    assert.equal((await manage(method, tokens[0], 'bad key')).status, 400);
+    assert.equal((await manage('DELETE', tokens[0])).status, 204);
+    assert.equal((await db.select().from(agentRuns)).length, 0);
   }
-  assert.equal((await manage('POST', tokens[0])).status, 204);
-  assert.equal(
-    await owner.commit(claim.run, {
-      status: 'completed',
-      result: { status: 200, body: {} },
-    }),
-    null,
-  );
-  assert.equal((await manage('DELETE', tokens[0])).status, 204);
-  assert.equal((await db.select().from(agentRuns)).length, 0);
 }

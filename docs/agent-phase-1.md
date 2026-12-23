@@ -58,7 +58,7 @@ history or one or fewer logged days.
 | `404` | Habit is missing or owned by someone else; the same response covers both |
 | `408`, `413`, `415` | Body timed out, body or [model context](agent-phase-2.md) exceeded its budget, or media type or encoding is unsupported |
 | `429` | No reservation could fit the per-user call limit or shared spend cap; response still has facts |
-| `503` | Coach disabled, configuration invalid, or storage unavailable; if only reservation storage failed, response still has facts |
+| `503` | Coach disabled, account outside the pilot, configuration invalid, or storage unavailable; if only reservation storage failed, response still has facts |
 
 Rejected requests and owned inactive/unknown-creation habits make zero model
 calls. The request ID is returned in `X-Agent-Request-Id`; analysis and
@@ -102,6 +102,9 @@ disclosure responses use `Cache-Control: no-store`.
    migration flow. It is additive. Use an isolated local database for
    development/tests; verify the database target before any migration.
 2. Copy the example agent variables from `backend/wrangler.toml.example`.
+   Set `AGENT_OWNER_USER_ID` to the pilot account's `users.id` in the target
+   database, as a positive decimal string without leading zeros. Verify the
+   account separately in each environment; IDs can refer to different people.
    Configure the key as a Worker secret named `AGENT_API_KEY`; for
    local development use the ignored `.dev.vars` file or a private env file.
    Never add the key to `[vars]`. Set `AGENT_MODEL` to

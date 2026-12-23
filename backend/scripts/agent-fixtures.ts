@@ -5,7 +5,12 @@ import { join } from 'node:path';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { sign } from 'hono/jwt';
 import { createDb } from '../src/db';
-import { agentReservations, goals, habitLogs } from '../src/db/schema';
+import {
+  agentReservations,
+  agentRuns,
+  goals,
+  habitLogs,
+} from '../src/db/schema';
 import createApp from '../src/lib/create-app';
 import {
   agentConfig,
@@ -30,6 +35,7 @@ import { createAgentRoutes } from '../src/modules/agent/agent.routes';
 import { runAgentContextFixtures } from './agent-context-fixtures';
 import { runDeadlineFixtures } from './agent-deadline-fixtures';
 import {
+  assertCoachUnavailable,
   clock,
   extendHabitHistory,
   fewerOutput,
@@ -140,15 +146,26 @@ async function main() {
     await runMatchFixtures(db, async (input, actor) =>
       post(input, actor, env, {}, '/agent/matches'),
     );
+    const search = (actor: number, bindings = env) =>
+      post({ name: 'foreign' }, actor, bindings, {}, '/agent/matches');
+    const secondHabit = { ...body, habitId: 11 };
+    await assertCoachUnavailable(await search(2));
+    await assertCoachUnavailable(await post(secondHabit, 2));
+    for (const ownerId of [undefined, 'invalid', '01']) {
+      const bindings = { ...env, AGENT_OWNER_USER_ID: ownerId };
+      await assertCoachUnavailable(await search(1, bindings));
+      await assertCoachUnavailable(await post(body, 1, bindings));
+    }
     assert.equal(calls, 0);
     assert.equal(await countSinceClear(), 0);
+    assert.deepEqual(await db.select().from(agentRuns), []);
     await runAgentToolFixtures(db);
 
     const direct = await buildHabitContext(db, 1, 10, clock());
     assert.equal(direct.status, 'ready');
     await runAgentContextFixtures(config, direct.facts);
     await runDeadlineFixtures(config, direct.facts);
-    await runRetryFixtures(env, tokens[0], body, reserve);
+    await runRetryFixtures(env, tokens[0], body, reserve, countSinceClear);
     await db.delete(agentReservations);
     assert.deepEqual(direct.facts, {
       prior: {
@@ -1054,7 +1071,12 @@ async function main() {
       [200, 429, 429, 429, 429],
     );
     assert.equal(
-      (await post({ ...body, habitId: 11 }, 2, userLimits)).status,
+      (
+        await post({ ...body, habitId: 11 }, 2, {
+          ...userLimits,
+          AGENT_OWNER_USER_ID: '2',
+        })
+      ).status,
       200,
     );
     assert.equal(calls, 2);
@@ -1068,8 +1090,14 @@ async function main() {
     };
     const globalRace = await Promise.all([
       post(body, 1, globalLimits),
-      post({ ...body, habitId: 11 }, 2, globalLimits),
-      post({ ...body, habitId: 16 }, 3, globalLimits),
+      post({ ...body, habitId: 11 }, 2, {
+        ...globalLimits,
+        AGENT_OWNER_USER_ID: '2',
+      }),
+      post({ ...body, habitId: 16 }, 3, {
+        ...globalLimits,
+        AGENT_OWNER_USER_ID: '3',
+      }),
     ]);
     assert.deepEqual(
       globalRace.map(({ status }) => status).sort(),

@@ -6,12 +6,18 @@ import { eq, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { sign } from 'hono/jwt';
 import { createDb } from '../src/db';
-import { agentRuns, habits } from '../src/db/schema';
+import {
+  agentReservations,
+  agentRuns,
+  agentSteps,
+  habits,
+} from '../src/db/schema';
 import { disclosure } from '../src/modules/agent/agent.controllers';
 import { createAgentModel } from '../src/modules/agent/agent.model';
 import { createAgentRoutes } from '../src/modules/agent/agent.routes';
 import { createAgentRunStore } from '../src/modules/agent/agent.run-store';
 import {
+  assertCoachUnavailable,
   clock,
   fewerOutput,
   fixtureEnv,
@@ -102,6 +108,28 @@ async function main() {
     );
   }
 
+  const revoked = { ...env, AGENT_OWNER_USER_ID: '2' };
+  const savedState = () =>
+    Promise.all([
+      db.select().from(agentRuns).orderBy(agentRuns.id),
+      db
+        .select()
+        .from(agentSteps)
+        .orderBy(agentSteps.runId, agentSteps.sequence),
+      db.select().from(agentReservations).orderBy(agentReservations.id),
+    ]);
+
+  async function assertDeniedWithoutWork(
+    ...requests: (() => ReturnType<typeof post>)[]
+  ) {
+    const before = await savedState();
+    const calls = payloads.length;
+    for (const request of requests)
+      await assertCoachUnavailable(await request());
+    assert.deepEqual(await savedState(), before);
+    assert.equal(payloads.length, calls);
+  }
+
   async function state(id: string) {
     const run = await store.get(id);
     assert.equal(run.status, 'found');
@@ -152,7 +180,11 @@ async function main() {
       409,
     );
     assert.equal((await post('invalid/key')).status, 400);
-    assert.equal((await post('success', body, 1)).status, 404);
+    assert.equal((await post('success', body, 1, revoked)).status, 404);
+    await assertDeniedWithoutWork(
+      () => post('success', body, 1),
+      () => post('success', body, 0, revoked),
+    );
     assert.equal(
       (await post('success', body, 0, { ...env, AGENT_ENABLED: 'false' }))
         .status,
@@ -191,6 +223,7 @@ async function main() {
     assert(Number(busy.headers.get('Retry-After')) > 0);
     await db.run(sql`DROP TRIGGER reject_final_step`);
     await expireLease(id);
+    await assertDeniedWithoutWork(() => post('interrupted', body, 0, revoked));
 
     const count = payloads.length;
     const entered = Promise.withResolvers<void>();

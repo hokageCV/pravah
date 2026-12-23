@@ -10,7 +10,12 @@ import {
   openAnalysisRun,
   replyAnalysisResult,
 } from './agent.analysis-run';
-import { type AgentConfig, agentConfig, estimatedCost } from './agent.config';
+import {
+  type AgentConfig,
+  agentConfig,
+  canUseAgent,
+  estimatedCost,
+} from './agent.config';
 import { buildHabitContext } from './agent.context';
 import { runDeadline } from './agent.deadline';
 import { agentFingerprint } from './agent.fingerprint';
@@ -119,7 +124,8 @@ async function readAgentBody<T>(request: Request, schema: z.ZodType<T>) {
 }
 
 export async function findHabitMatches(c: Context<AppBindings>) {
-  if (!agentConfig(c.env))
+  const userId = c.get('currentUser').id;
+  if (!canUseAgent(c.env, userId) || !agentConfig(c.env))
     return c.json(
       { error: 'Habit analysis is unavailable' },
       HttpStatusCodes.SERVICE_UNAVAILABLE,
@@ -132,9 +138,7 @@ export async function findHabitMatches(c: Context<AppBindings>) {
     );
   const db = createDb(c.env);
   try {
-    return c.json(
-      await matchHabits(db, c.get('currentUser').id, body.input.name),
-    );
+    return c.json(await matchHabits(db, userId, body.input.name));
   } finally {
     db.$client.close();
   }
@@ -205,7 +209,8 @@ export function analyzeHabit({
   return async (c: Context<AppBindings>) => {
     const started = performance.now();
     const requestId = crypto.randomUUID();
-    const config = agentConfig(c.env);
+    const userId = c.get('currentUser').id;
+    const config = canUseAgent(c.env, userId) ? agentConfig(c.env) : null;
     const telemetry: AgentTrace = {
       requestId,
       steps: [],
@@ -279,7 +284,6 @@ export function analyzeHabit({
       }
 
       const { habitId, question } = body.input;
-      const userId = c.get('currentUser').id;
       const deadline = runDeadline(c.req.raw.signal, config.AGENT_TIMEOUT_MS);
       analysisDeadline = deadline;
       const database = createDb(c.env);
@@ -333,8 +337,7 @@ export function analyzeHabit({
 
       const callModel = async (step: ModelContext) => {
         if (deadline.expired()) return { status: 'timeout' } as const;
-        if (c.env.AGENT_ENABLED !== 'true')
-          return { status: 'disabled' } as const;
+        if (!canUseAgent(c.env, userId)) return { status: 'disabled' } as const;
         let reservation: number | null;
         try {
           reservation = await deadline.wait(() =>
@@ -346,7 +349,7 @@ export function analyzeHabit({
           } as const;
         }
         if (reservation === null) return { status: 'limited' } as const;
-        if (c.env.AGENT_ENABLED !== 'true') {
+        if (!canUseAgent(c.env, userId)) {
           recordUsage(telemetry, config, step.budget, reservation, {
             status: 'provider_error',
           });
@@ -465,6 +468,16 @@ export function analyzeHabit({
         if (active && !deadline.expired()) throw error;
         response = fallback(deadline.expired() ? 'timeout' : 'provider_error');
       }
+      if (!canUseAgent(c.env, userId) || telemetry.outcome === 'disabled') {
+        telemetry.outcome = 'disabled';
+        const unavailable = {
+          status: HttpStatusCodes.SERVICE_UNAVAILABLE,
+          body: { error: 'Habit analysis is unavailable' },
+        };
+        return active
+          ? await active.finish(unavailable, telemetry.steps)
+          : replyAnalysisResult(c, unavailable);
+      }
       if (!active) return replyAnalysisResult(c, response);
       if (deadline.expired() || telemetry.outcome === 'timeout') {
         telemetry.outcome = 'timeout';
@@ -472,16 +485,6 @@ export function analyzeHabit({
           {
             status: HttpStatusCodes.GATEWAY_TIMEOUT,
             body: { source: 'unavailable', reason: 'timeout' },
-          },
-          telemetry.steps,
-        );
-      }
-      if (c.env.AGENT_ENABLED !== 'true' || telemetry.outcome === 'disabled') {
-        telemetry.outcome = 'disabled';
-        return await active.finish(
-          {
-            status: HttpStatusCodes.SERVICE_UNAVAILABLE,
-            body: { error: 'Habit analysis is unavailable' },
           },
           telemetry.steps,
         );

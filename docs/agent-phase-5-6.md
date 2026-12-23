@@ -54,4 +54,13 @@ Mobile viewport checks covered the 3 vs. 6 comparison and delayed retry.
 Desktop checks covered sparse history, expiry, conflicts and lost responses.
 The backend agent, access, recovery and ownership fixtures passed, as did
 both TypeScript checks, the network privacy test and the frontend build.
-Production deployment and a live model call were outside this local check.
+
+### Live browser smoke test — December 23, 2026
+
+A separate disposable local Worker used `gpt-6-luna`, a $0.003 daily
+cap and a synthetic approved account with nine logged dates. The workout
+question returned a model-assisted comparison of 3 vs. 6 logged days.
+Playwright dropped the response after the Worker had finished. Retrying
+returned the same response bytes. Both checks found one run and two
+reservations in total. Deletion left zero runs, nine logs and zero goals.
+The test database and temporary Worker configuration were removed.

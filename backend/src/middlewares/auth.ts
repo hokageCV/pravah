@@ -1,49 +1,50 @@
+import { eq } from 'drizzle-orm';
+import type { MiddlewareHandler } from 'hono';
+import { verify } from 'hono/jwt';
 import { createDb } from '@/db';
 import { users } from '@/db/schema';
-import { eq } from 'drizzle-orm';
-import type { Context, MiddlewareHandler } from 'hono';
-import { verify } from 'hono/jwt';
+import type { AppBindings } from '@/lib/types';
 
-type UserTokenPayload = { userId: number };
+async function verifySession(token: string, secret: string | undefined) {
+  if (!secret) return null;
+  try {
+    const { userId, purpose } = await verify(token, secret, 'HS256');
+    // Existing session tokens carry only a user ID. Purpose-bound tokens are
+    // accepted only by the endpoint for that purpose.
+    return purpose === undefined &&
+      typeof userId === 'number' &&
+      Number.isSafeInteger(userId) &&
+      userId > 0
+      ? userId
+      : null;
+  } catch {
+    return null;
+  }
+}
 
-export const jwtMiddleware = (): MiddlewareHandler => {
+export const jwtMiddleware = (): MiddlewareHandler<AppBindings> => {
   return async (c, next) => {
     const token = c.req.header('Authorization')?.split(' ')[1];
     if (!token) return c.json({ error: 'Unauthorized' }, 401);
 
-    try {
-      await verify(token, c.env.JWT_SECRET, 'HS256');
-      await next();
-    } catch {
-      return c.json({ error: 'Invalid token' }, 401);
-    }
+    const userId = await verifySession(token, c.env.JWT_SECRET);
+    if (userId === null) return c.json({ error: 'Invalid token' }, 401);
+    await next();
   };
 };
 
-export const currentUser = (): MiddlewareHandler => {
-  return async (c: Context, next) => {
+export const currentUser = (): MiddlewareHandler<AppBindings> => {
+  return async (c, next) => {
     const token = c.req.header('Authorization')?.split(' ')[1];
     if (!token) return c.json({ error: 'Unauthorized' }, 401);
 
-    let payload: UserTokenPayload;
-    try {
-      payload = (await verify(
-        token,
-        c.env.JWT_SECRET,
-        'HS256',
-      )) as UserTokenPayload;
-    } catch {
-      return c.json({ error: 'Invalid token' }, 401);
-    }
+    const userId = await verifySession(token, c.env.JWT_SECRET);
+    if (userId === null) return c.json({ error: 'Invalid token' }, 401);
 
     const db = createDb(c.env);
     let user: typeof users.$inferSelect | undefined;
     try {
-      user = await db
-        .select()
-        .from(users)
-        .where(eq(users.id, payload.userId))
-        .get();
+      user = await db.select().from(users).where(eq(users.id, userId)).get();
     } finally {
       db.$client.close();
     }

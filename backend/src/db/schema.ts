@@ -31,24 +31,24 @@ export const users = sqliteTable('users', {
   password: text().notNull(),
   emailVerified: integer({ mode: 'boolean' }).default(false),
   ...timestamps,
+  role: text({ enum: ['user', 'admin'] })
+    .notNull()
+    .default('user'),
+  coachAccess: text({
+    enum: ['none', 'pending', 'approved', 'rejected', 'revoked'],
+  })
+    .notNull()
+    .default('none'),
+  coachRequestedAt: integer(), // Unix milliseconds
 });
 
 export const selectUserSchema = createSelectSchema(users);
 
-export const insertUserSchema = createInsertSchema(users, {
-  username: (schema) => schema.min(1).max(500),
-  email: (schema) => schema.email(),
-})
-  .required({
-    username: true,
-    email: true,
-    password: true,
-  })
-  .omit({
-    id: true,
-    createdAt: true,
-    updatedAt: true,
-  });
+export const insertUserSchema = z.object({
+  username: z.string().min(1).max(500),
+  email: z.string().email(),
+  password: z.string(),
+});
 
 export const patchUserSchema = insertUserSchema.partial();
 

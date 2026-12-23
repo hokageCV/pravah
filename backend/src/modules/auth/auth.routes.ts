@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { insertUserSchema } from '@/db/schema';
 import { jsonInput } from '@/lib/rpc-validation';
-import { z } from 'zod';
+import type { AppBindings } from '@/lib/types';
+import { currentUser } from '@/middlewares/auth';
 import {
   forgotPassword,
   login,
@@ -10,7 +12,7 @@ import {
   signup,
 } from './auth.controllers';
 
-const authRoutes = new Hono()
+const authRoutes = new Hono<AppBindings>()
   .post('/signup', jsonInput(insertUserSchema), (c) => signup(c))
   .post(
     '/login',
@@ -33,6 +35,6 @@ const authRoutes = new Hono()
     ),
     (c) => resetPassword(c),
   )
-  .get('/profile', profile);
+  .get('/profile', currentUser(), profile);
 
 export default authRoutes;

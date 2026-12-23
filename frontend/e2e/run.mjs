@@ -71,6 +71,9 @@ async function checkSchema() {
         'email_verified',
         'created_at',
         'updated_at',
+        'role',
+        'coach_access',
+        'coach_requested_at',
       ],
       habits: [
         'id',

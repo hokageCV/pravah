@@ -1,12 +1,13 @@
-import { createDb } from '@/db';
-import { insertUserSchema, users } from '@/db/schema';
-import { sendPasswordResetEmail } from '@/lib/email';
 import bcrypt from 'bcryptjs';
 import { eq } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { sign, verify } from 'hono/jwt';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { z } from 'zod';
+import { createDb } from '@/db';
+import { insertUserSchema, users } from '@/db/schema';
+import { sendPasswordResetEmail } from '@/lib/email';
+import type { AppBindings } from '@/lib/types';
 
 export async function signup(c: Context) {
   let body = await c.req.json();
@@ -76,40 +77,8 @@ export async function login(c: Context) {
   return c.json({ token, user: sanitizeUser(user) }, HttpStatusCodes.OK);
 }
 
-export async function profile(c: Context) {
-  let db = createDb(c.env);
-  let JWT_SECRET = c.env.JWT_SECRET;
-
-  let authHeader = c.req.header('Authorization');
-  if (!authHeader)
-    return c.json({ error: 'Unauthorized' }, HttpStatusCodes.UNAUTHORIZED);
-
-  try {
-    let token = authHeader.split(' ')[1];
-    let decoded = await verify(token, JWT_SECRET, 'HS256');
-    if (!decoded)
-      return c.json({ error: 'Invalid token' }, HttpStatusCodes.UNAUTHORIZED);
-
-    let user = await db
-      .select()
-      .from(users)
-      .where(eq(users.id, Number(decoded.userId)))
-      .get();
-    if (!user)
-      return c.json({ error: 'User not found' }, HttpStatusCodes.NOT_FOUND);
-
-    return c.json(user, HttpStatusCodes.OK);
-  } catch (error) {
-    return c.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Some error while fetching user data',
-      },
-      HttpStatusCodes.INTERNAL_SERVER_ERROR,
-    );
-  }
+export function profile(c: Context<AppBindings>) {
+  return c.json(sanitizeUser(c.get('currentUser')), HttpStatusCodes.OK);
 }
 
 function sanitizeUser(user: typeof users.$inferSelect) {

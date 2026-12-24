@@ -132,9 +132,11 @@ replay the approved account's result or obtain its run ID.
 The first consented workout returned a factual fallback after `provider_error`.
 One reservation was recorded; actual provider usage was unavailable. Replay
 returned identical bytes and a changed question returned `409`, with no
-additional reservations. The saved run expires at **2026-12-24 07:01:14.287
-UTC**. The next pruning tick is **07:15 UTC**. A read-only check of both
-tables is scheduled for 07:18 UTC. The run reference is kept outside Git.
+additional reservations. The saved run expired naturally at **2026-12-24
+07:01:14.287 UTC**. After the 07:15 UTC pruning tick, a read-only production
+check at 07:18 UTC found **zero matching runs and zero matching steps**.
+Only then was the disposable account removed with its synthetic habit and
+nine logs. All four spend reservations were preserved.
 
 A second consented run identified a transport failure. Local `workerd`
 reproduced the cause: the deployed compatibility settings rejected
@@ -151,7 +153,7 @@ input and 48 output tokens (estimated **$0.0001042** at configured rates).
 Identical replay and the `409` conflict added no reservations. Including
 both earlier fallback attempts, four reservations totaled **$0.002024**.
 Reservations are budget accounting, not an invoice. Both diagnostic runs
-were deleted; the original expiry control remains. Verified coaching off
+were deleted; the original run was left to expire naturally. Verified coaching off
 on version `2e059683-7961-4864-9433-ca43d8f5bc4f` with all three triggers.
 
 **Isolated Worker and development Turso.** A temporary Worker used synthetic

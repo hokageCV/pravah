@@ -8,6 +8,7 @@
     "test:agent-access": "tsx scripts/agent-access.ts",
     "test:agent-runs": "tsx scripts/agent-run-store.ts && tsx scripts/agent-loop-recovery.ts && tsx scripts/agent-analysis-recovery.ts",
     "test:telegram-coach": "tsx scripts/telegram-coach-fixtures.ts",
+    "test:telegram-coach-webhook": "tsx scripts/telegram-coach-webhook.ts",
     "test:ownership": "tsx scripts/habit-log-ownership.ts && tsx scripts/group-ownership.ts",
     "lint": "biome lint --write ",
     "format": "biome format --write"

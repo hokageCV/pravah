@@ -1,5 +1,5 @@
-import { and, asc, eq, gt } from 'drizzle-orm';
-import type { DbTransaction } from '@/db';
+import { and, asc, eq, exists, gt, inArray } from 'drizzle-orm';
+import { createDb, type DbTransaction } from '@/db';
 import {
   habits,
   telegramCoachTickets,
@@ -20,31 +20,45 @@ const disclosureVersion = `telegram-v1:${disclosure.version}`;
 const callbackPrefix = 'tc1';
 const unavailable = { kind: 'unavailable' } as const;
 
-type ChatActor = { senderId: number; chatId: number; chatType: string };
-type QuestionMessage = ChatActor & { id: number; date: number; text: string };
-type CoachCallback = ChatActor & {
+export type CoachActor = { senderId: number; chatId: number; chatType: string };
+type QuestionMessage = CoachActor & { id: number; date: number; text: string };
+type CoachCallback = CoachActor & {
   data: string;
   presentedButtons: readonly string[];
   original?: QuestionMessage;
 };
 type CoachHabit = { id: number; name: string };
 type Ticket = typeof telegramCoachTickets.$inferSelect;
+type CoachTicket =
+  | { id: string; status: 'picking' }
+  | { id: string; status: 'disclosing' | 'confirmed'; habitId: number };
 
 type QuestionOutcome =
   | { kind: 'ignored' }
-  | { kind: 'reply'; replyToMessageId: number; message: TelegramMessage };
-
-type CallbackOutcome =
-  | typeof unavailable
-  | { kind: 'edit'; message: TelegramMessage }
   | {
-      kind: 'confirmed';
-      userId: number;
-      requestKey: string;
-      input: HabitAnalysisInput;
+      kind: 'reply';
+      replyToMessageId: number;
+      message: TelegramMessage;
+      ticket?: CoachTicket;
     };
 
-function privateSender(actor: ChatActor) {
+export type ConfirmedTelegramCoach = {
+  kind: 'confirmed';
+  ticketId: string;
+  userId: number;
+  requestKey: string;
+  input: HabitAnalysisInput;
+};
+type CallbackOutcome =
+  | typeof unavailable
+  | { kind: 'edit'; message: TelegramMessage; ticket?: CoachTicket }
+  | ConfirmedTelegramCoach;
+
+export function isTelegramCoachCallback(data: string | undefined) {
+  return data?.startsWith(`${callbackPrefix}:`) ?? false;
+}
+
+function privateSender(actor: CoachActor) {
   return (
     actor.chatType === 'private' &&
     Number.isSafeInteger(actor.senderId) &&
@@ -53,11 +67,7 @@ function privateSender(actor: ChatActor) {
   );
 }
 
-async function findCoachLink(
-  tx: DbTransaction,
-  env: EnvType,
-  actor: ChatActor,
-) {
+function coachOwnerId(env: EnvType, actor: CoachActor) {
   const ownerId = env.TELEGRAM_COACH_OWNER_USER_ID;
   if (
     env.TELEGRAM_COACH_ENABLED !== 'true' ||
@@ -68,7 +78,16 @@ async function findCoachLink(
     !agentConfig(env)
   )
     return;
+  return Number(ownerId);
+}
 
+async function findCoachLink(
+  tx: DbTransaction,
+  env: EnvType,
+  actor: CoachActor,
+) {
+  const ownerId = coachOwnerId(env, actor);
+  if (ownerId === undefined) return;
   const link = await tx
     .select({
       userId: telegramLinks.userId,
@@ -80,12 +99,77 @@ async function findCoachLink(
     .innerJoin(users, eq(users.id, telegramLinks.userId))
     .where(
       and(
-        eq(telegramLinks.userId, Number(ownerId)),
+        eq(telegramLinks.userId, ownerId),
         eq(telegramLinks.telegramUserId, String(actor.senderId)),
       ),
     )
     .get();
   if (link && canUseAgent(env, link)) return link;
+}
+
+export async function getTelegramCoachTicketUser(
+  env: EnvType,
+  actor: CoachActor,
+  expected: CoachTicket,
+  now: number,
+) {
+  const ownerId = coachOwnerId(env, actor);
+  if (ownerId === undefined) return;
+  const db = createDb(env);
+  try {
+    const activeHabit = (habitIds: number[]) =>
+      db
+        .select({ id: habits.id })
+        .from(habits)
+        .where(
+          and(
+            eq(habits.userId, ownerId),
+            eq(habits.isActive, true),
+            inArray(habits.id, habitIds),
+          ),
+        );
+    const ticket = await db
+      .select({
+        id: users.id,
+        coachAccess: users.coachAccess,
+        offeredHabitIds: telegramCoachTickets.offeredHabitIds,
+      })
+      .from(telegramCoachTickets)
+      .innerJoin(
+        telegramLinks,
+        and(
+          eq(telegramLinks.userId, telegramCoachTickets.userId),
+          eq(telegramLinks.telegramUserId, telegramCoachTickets.telegramUserId),
+          eq(telegramLinks.createdAt, telegramCoachTickets.linkCreatedAt),
+        ),
+      )
+      .innerJoin(users, eq(users.id, telegramLinks.userId))
+      .where(
+        and(
+          eq(users.id, ownerId),
+          eq(telegramLinks.telegramUserId, String(actor.senderId)),
+          eq(telegramCoachTickets.id, expected.id),
+          eq(telegramCoachTickets.status, expected.status),
+          eq(telegramCoachTickets.disclosureVersion, disclosureVersion),
+          gt(telegramCoachTickets.expiresAt, now),
+          expected.status === 'picking'
+            ? undefined
+            : and(
+                eq(telegramCoachTickets.habitId, expected.habitId),
+                exists(activeHabit([expected.habitId])),
+              ),
+        ),
+      )
+      .get();
+    if (!ticket || !canUseAgent(env, ticket)) return;
+    if (expected.status === 'picking') {
+      const active = await activeHabit(ticket.offeredHabitIds);
+      if (active.length !== ticket.offeredHabitIds.length) return;
+    }
+    return { id: ticket.id, coachAccess: ticket.coachAccess };
+  } finally {
+    db.$client.close();
+  }
 }
 
 function parseQuestion(text: string, botUsername: string | undefined) {
@@ -98,6 +182,13 @@ function parseQuestion(text: string, botUsername: string | undefined) {
     (!command[1] || command[1].toLowerCase() === botUsername?.toLowerCase())
   )
     return trimmed.slice(command[0].length).trim();
+}
+
+export function isTelegramCoachQuestion(
+  text: string,
+  botUsername: string | undefined,
+) {
+  return parseQuestion(text, botUsername) !== undefined;
 }
 
 function validQuestion(question: string) {
@@ -167,10 +258,14 @@ export async function startTelegramCoachQuestion(
 
   const link = await findCoachLink(tx, env, original);
   if (!link || original.date <= link.createdAt) return { kind: 'ignored' };
-  const reply = (message: TelegramMessage): QuestionOutcome => ({
+  const reply = (
+    message: TelegramMessage,
+    ticket?: CoachTicket,
+  ): QuestionOutcome => ({
     kind: 'reply',
     replyToMessageId: original.id,
     message,
+    ticket,
   });
   if (!validQuestion(question))
     return reply({
@@ -212,23 +307,31 @@ export async function startTelegramCoachQuestion(
     .onConflictDoNothing()
     .returning({ id: telegramCoachTickets.id });
   if (!ticket) return { kind: 'ignored' };
-  if (selected) return reply(disclosureMessage(id, selected));
+  if (selected)
+    return reply(disclosureMessage(id, selected), {
+      id,
+      status: 'disclosing',
+      habitId: selected.id,
+    });
 
-  return reply({
-    text:
-      'I can analyze one active habit at a time. Choose one below.' +
-      (candidates.length > offered.length
-        ? ' If yours is missing, resend the question with its full name.'
-        : ''),
-    reply_markup: {
-      inline_keyboard: [
-        ...offered.map((habit, index) => [
-          button(id, habitLabel(habit), `${index}`),
-        ]),
-        [button(id, 'Cancel', 'x')],
-      ],
+  return reply(
+    {
+      text:
+        'I can analyze one active habit at a time. Choose one below.' +
+        (candidates.length > offered.length
+          ? ' If yours is missing, resend the question with its full name.'
+          : ''),
+      reply_markup: {
+        inline_keyboard: [
+          ...offered.map((habit, index) => [
+            button(id, habitLabel(habit), `${index}`),
+          ]),
+          [button(id, 'Cancel', 'x')],
+        ],
+      },
     },
-  });
+    { id, status: 'picking' },
+  );
 }
 
 // Run within the update transaction. On selection, edit the picker in place
@@ -315,7 +418,11 @@ export async function handleTelegramCoachCallback(
       offeredHabitIds: [],
     });
     return selected
-      ? { kind: 'edit', message: disclosureMessage(id, habit) }
+      ? {
+          kind: 'edit',
+          message: disclosureMessage(id, habit),
+          ticket: { id, status: 'disclosing', habitId },
+        }
       : unavailable;
   }
 
@@ -328,6 +435,7 @@ export async function handleTelegramCoachCallback(
   if (!confirmed) return unavailable;
   return {
     kind: 'confirmed',
+    ticketId: id,
     userId: ticket.userId,
     // The confirmed row preserves the stable run key for explicit retry/delete.
     requestKey: `${callbackPrefix}:${id}`,

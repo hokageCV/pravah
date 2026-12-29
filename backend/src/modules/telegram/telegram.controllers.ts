@@ -12,6 +12,14 @@ import {
   sendCallbackReply,
   sendReplies,
 } from './telegram.bot';
+import {
+  getTelegramCoachTicketUser,
+  handleTelegramCoachCallback,
+  isTelegramCoachCallback,
+  isTelegramCoachQuestion,
+  startTelegramCoachQuestion,
+} from './telegram.coach';
+import { runTelegramCoach } from './telegram.coach-run';
 import { handleCommand, parseCommand } from './telegram.commands';
 import { handlePickerCallback, parsePickerData } from './telegram.picker';
 import {
@@ -30,14 +38,16 @@ const privateChat = z.object({
   id: positiveInteger,
   type: z.literal('private'),
 });
+const textMessage = z.object({
+  date: positiveInteger,
+  from: person,
+  chat: privateChat,
+  text: z.string(),
+});
+const questionMessage = textMessage.extend({ message_id: positiveInteger });
 const messageUpdateSchema = z.object({
   update_id: positiveInteger,
-  message: z.object({
-    date: positiveInteger,
-    from: person,
-    chat: privateChat,
-    text: z.string(),
-  }),
+  message: textMessage.extend({ message_id: positiveInteger.optional() }),
 });
 
 const callbackUpdateSchema = z.object({
@@ -51,6 +61,7 @@ const callbackUpdateSchema = z.object({
       message_id: positiveInteger,
       date: positiveInteger,
       chat: privateChat,
+      reply_to_message: z.unknown().optional(),
       reply_markup: z
         .object({
           inline_keyboard: z.array(
@@ -61,6 +72,19 @@ const callbackUpdateSchema = z.object({
     }),
   }),
 });
+
+type CallbackUpdate = z.infer<typeof callbackUpdateSchema>;
+
+function coachOriginal(message: z.infer<typeof questionMessage>) {
+  return {
+    id: message.message_id,
+    date: message.date,
+    senderId: message.from.id,
+    chatId: message.chat.id,
+    chatType: message.chat.type,
+    text: message.text,
+  };
+}
 
 function validSecret(
   received: string | undefined,
@@ -101,20 +125,114 @@ async function processUpdate<Result>(
   }
 }
 
+async function coachCallbackWebhook(
+  c: Context<AppBindings>,
+  token: string,
+  { update_id: updateId, callback_query: query }: CallbackUpdate,
+) {
+  const { message, data } = query;
+  const actor = {
+    senderId: query.from.id,
+    chatId: message.chat.id,
+    chatType: message.chat.type,
+  };
+  const original = questionMessage.safeParse(message.reply_to_message);
+  const presentedButtons =
+    message.reply_markup?.inline_keyboard.flatMap((row) =>
+      row.flatMap(({ callback_data }) => callback_data ?? []),
+    ) ?? [];
+  let reply: CallbackReply | undefined;
+  try {
+    if (c.env.TELEGRAM_COACH_ENABLED === 'true' && data && original.success) {
+      const outcome = await processUpdate<
+        | Awaited<ReturnType<typeof handleTelegramCoachCallback>>
+        | { kind: 'limited' }
+      >(
+        c.env,
+        updateId,
+        {
+          key: `coach-callback:${actor.senderId}`,
+          limit: 30,
+          limitedReply: { kind: 'limited' },
+        },
+        (tx, now) =>
+          handleTelegramCoachCallback(
+            tx,
+            c.env,
+            {
+              ...actor,
+              data,
+              presentedButtons,
+              original: coachOriginal(original.data),
+            },
+            now,
+          ),
+      );
+      if (outcome?.kind === 'confirmed') {
+        c.executionCtx.waitUntil(
+          Promise.all([
+            sendCallbackReply(
+              token,
+              query.id,
+              actor.chatId,
+              message.message_id,
+              {
+                notice: 'Analyzing habit…',
+              },
+            ),
+            runTelegramCoach(c.env, token, actor, message.message_id, outcome),
+          ]),
+        );
+        return c.body(null, HttpStatusCodes.OK);
+      }
+      if (
+        outcome?.kind === 'edit' &&
+        (!outcome.ticket ||
+          (await getTelegramCoachTicketUser(
+            c.env,
+            actor,
+            outcome.ticket,
+            nowInSeconds(),
+          )))
+      ) {
+        reply = { edit: outcome.message };
+      } else if (outcome?.kind === 'limited') {
+        reply = { notice: 'Too many Telegram actions. Try again in a minute.' };
+      } else if (outcome) {
+        reply = { notice: 'This analysis button is no longer available.' };
+      }
+    } else {
+      reply = { notice: 'This analysis button is no longer available.' };
+    }
+  } catch {
+    console.warn('Telegram coach update failed');
+    return c.body(null, HttpStatusCodes.SERVICE_UNAVAILABLE);
+  }
+
+  await sendCallbackReply(
+    token,
+    query.id,
+    actor.chatId,
+    message.message_id,
+    reply,
+  );
+  return c.body(null, HttpStatusCodes.OK);
+}
+
 async function callbackWebhook(
   c: Context<AppBindings>,
   token: string,
-  {
-    update_id: updateId,
-    callback_query: query,
-  }: z.infer<typeof callbackUpdateSchema>,
+  update: CallbackUpdate,
 ) {
+  const { update_id: updateId, callback_query: query } = update;
   const { message } = query;
   if (query.from.id !== message.chat.id)
     return c.body(null, HttpStatusCodes.OK);
 
   let reply: CallbackReply | undefined;
   const data = parsePickerData(query.data);
+  if (!data && isTelegramCoachCallback(query.data))
+    return coachCallbackWebhook(c, token, update);
   // A custom client can submit data for a button no longer on this message.
   const hasButton = message.reply_markup?.inline_keyboard.some((row) =>
     row.some((button) => button.callback_data === query.data),
@@ -172,7 +290,47 @@ export async function webhook(c: Context<AppBindings>) {
   if (message.date < now - UPDATE_RETENTION_SECONDS || message.date > now + 30)
     return c.body(null, HttpStatusCodes.OK);
   const command = parseCommand(message.text, c.env.TELEGRAM_BOT_USERNAME);
-  if (!command) return c.body(null, HttpStatusCodes.OK);
+  if (!command) {
+    const original = questionMessage.safeParse(message);
+    if (
+      c.env.TELEGRAM_COACH_ENABLED !== 'true' ||
+      !original.success ||
+      !isTelegramCoachQuestion(message.text, c.env.TELEGRAM_BOT_USERNAME) ||
+      message.chat.id !== message.from.id
+    )
+      return c.body(null, HttpStatusCodes.OK);
+
+    const question = coachOriginal(original.data);
+    try {
+      const outcome = await processUpdate(
+        c.env,
+        updateId,
+        { key: `coach-sender:${question.senderId}`, limit: 12 },
+        (tx, receivedAt) =>
+          startTelegramCoachQuestion(tx, c.env, question, receivedAt),
+      );
+      if (
+        outcome?.kind === 'reply' &&
+        (!outcome.ticket ||
+          (await getTelegramCoachTicketUser(
+            c.env,
+            question,
+            outcome.ticket,
+            nowInSeconds(),
+          )))
+      )
+        await sendReplies(
+          token,
+          question.chatId,
+          [outcome.message],
+          outcome.replyToMessageId,
+        );
+    } catch {
+      console.warn('Telegram coach update failed');
+      return c.body(null, HttpStatusCodes.SERVICE_UNAVAILABLE);
+    }
+    return c.body(null, HttpStatusCodes.OK);
+  }
 
   const sender = String(message.from.id);
   try {

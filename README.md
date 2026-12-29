@@ -50,7 +50,27 @@ Telegram uses UTC and writes to the same habit history as the web app. Logging t
 
 ### Telegram setup
 
-1. Apply the database migrations, including [Telegram linking](backend/src/db/migrations/0002_telegram.sql) and [reminders](backend/src/db/migrations/0003_telegram_reminders.sql), to the backend's database.
+1. Apply the database migrations through `0007`, including [Telegram linking](backend/src/db/migrations/0002_telegram.sql), [reminders](backend/src/db/migrations/0003_telegram_reminders.sql) and [coach tickets](backend/src/db/migrations/0007_telegram_coach_tickets.sql), to the backend's database.
 2. Configure `TELEGRAM_BOT_USERNAME` (without `@`) and set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` as Worker secrets. Set `TELEGRAM_LINKING_ENABLED=false` to disable new links without disconnecting existing accounts.
 3. Copy the cron triggers from `backend/wrangler.toml.example` into the deployment's `backend/wrangler.toml`, keeping both the cleanup and reminder triggers. Deploy the Worker, then register `https://<worker-host>/telegram/webhook` with Telegram's [`setWebhook`](https://core.telegram.org/bots/api/methods/setwebhook). Use the same webhook secret as `secret_token` and set `allowed_updates` to `["message", "callback_query"]` so both commands and picker buttons work.
+
+### Telegram coach (owner pilot)
+
+**Apply migrations through [0007](backend/src/db/migrations/0007_telegram_coach_tickets.sql)
+before deploying this Worker**, even with coaching disabled. Scheduled Telegram
+cleanup now prunes expired tickets. Verify the target database and foreign
+keys before migrating. Existing Telegram webhook update types are sufficient.
+
+Leave `TELEGRAM_COACH_ENABLED='false'` during [pilot preflight](docs/agent-phase-5-7.md#preflight).
+To enable the private trial, set `TELEGRAM_COACH_OWNER_USER_ID` to the
+approved owner's **Pravah user ID** as a string and `TELEGRAM_COACH_ENABLED='true'`.
+The shared agent also requires its own configuration and `AGENT_ENABLED='true'`.
+Redeploy after changing Worker variables. To stop only Telegram coaching,
+turn its flag off and redeploy. Keep cleanup running.
+
+In the linked private chat, send `/ask How consistent was Reading?` or a
+plain question. Choose one active habit if prompted. Review the disclosure
+and confirm within five minutes of sending the question. Keep the original
+message unchanged: Pravah checks it against a fingerprint on confirmation.
+Cancelling before confirmation uses no model budget.
 

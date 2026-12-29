@@ -130,6 +130,7 @@ export function createHabitAnalysis({
     signal,
     onRun,
     trace,
+    authorizeModel,
   }: {
     env: EnvType;
     user: AnalysisUser;
@@ -138,6 +139,7 @@ export function createHabitAnalysis({
     signal: AbortSignal;
     onRun?: (id: string) => void;
     trace?: AgentTrace;
+    authorizeModel?: () => Promise<boolean>;
   }): Promise<AnalysisRunOutcome> => {
     const userId = user.id;
     const canUse = () => canUseAgent(env, user);
@@ -226,6 +228,12 @@ export function createHabitAnalysis({
         }
         let result: Awaited<ReturnType<AgentModel>>;
         try {
+          if (authorizeModel && !(await deadline.wait(authorizeModel))) {
+            recordUsage(telemetry, config, step.budget, reservation, {
+              status: 'provider_error',
+            });
+            return { status: 'disabled' } as const;
+          }
           result = await deadline.wait(() =>
             model(config, step.content, deadline.signal),
           );

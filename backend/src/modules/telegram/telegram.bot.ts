@@ -44,6 +44,7 @@ export async function sendReplies(
   token: string,
   chatId: number,
   replies: (string | TelegramMessage)[],
+  replyToMessageId?: number,
 ) {
   const signal = AbortSignal.timeout(5_000);
   for (const reply of replies) {
@@ -54,6 +55,9 @@ export async function sendReplies(
         chat_id: chatId,
         ...(typeof reply === 'string' ? { text: reply } : reply),
         link_preview_options: { is_disabled: true },
+        ...(replyToMessageId === undefined
+          ? {}
+          : { reply_parameters: { message_id: replyToMessageId } }),
       },
       signal,
     );
@@ -65,6 +69,27 @@ export type CallbackReply = {
   notice?: string;
   edit?: TelegramMessage;
 };
+
+export function editTelegramReply(
+  token: string,
+  chatId: number,
+  messageId: number,
+  message: TelegramMessage,
+  signal: AbortSignal,
+) {
+  return callBot(
+    token,
+    'editMessageText',
+    {
+      chat_id: chatId,
+      message_id: messageId,
+      text: message.text,
+      reply_markup: message.reply_markup ?? { inline_keyboard: [] },
+      link_preview_options: { is_disabled: true },
+    },
+    signal,
+  );
+}
 
 export async function sendCallbackReply(
   token: string,
@@ -81,18 +106,6 @@ export async function sendCallbackReply(
     signal,
   );
   const update =
-    edit &&
-    callBot(
-      token,
-      'editMessageText',
-      {
-        chat_id: chatId,
-        message_id: messageId,
-        text: edit.text,
-        reply_markup: edit.reply_markup ?? { inline_keyboard: [] },
-        link_preview_options: { is_disabled: true },
-      },
-      signal,
-    );
+    edit && editTelegramReply(token, chatId, messageId, edit, signal);
   await Promise.all([answer, update]);
 }

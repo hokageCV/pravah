@@ -65,7 +65,7 @@ For each period also record:
   cancellation, deletion and expiry tests used an isolated Worker, development Turso and
   scripted responses. [Phase 5.6](agent-phase-5-6.md#live-browser-smoke-test--december-23-2026)
   checked browser recovery on a disposable local Worker with synthetic data and a live provider.
-- **Verify before enabling:** Confirm the target database, migration `0006`, foreign keys,
+- **Verify before enabling:** Confirm the target database, migrations through `0007`, foreign keys,
   deployed Worker version, both Telegram triggers and the 15-minute agent prune trigger.
   Track the Phase 5 production expiry check separately: deletion of the control run
   and its steps after the scheduled prune remains pending until confirmed.

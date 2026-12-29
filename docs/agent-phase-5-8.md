@@ -105,7 +105,7 @@ recorded attempts. For empty and partial histories, the rubric checks whether
 the model asked about logging coverage before the renderer supplied a default.
 The scripted counts test the scoring code and cannot establish prompt quality.
 
-## Live comparison — pending
+## Live comparison — synthetic follow-ups v1
 
 Before making provider calls, agree on a spend cap for the whole comparison.
 Pin the model, settings, fixture revision and both prompt versions. Repeat
@@ -117,3 +117,77 @@ cited, no unsupported claims, appropriate clarification for limited history.
 Record fallback separately so it cannot mask a grounding failure. Report
 counts and denominators, tool outcomes, latency, cost and regressions by
 version. Exclude private conversations and credentials from the report.
+
+From `backend/`, `pnpm eval:agent` runs the 120 scheduled attempts offline
+with scripted observations and no judge. For a separately authorized live
+comparison, verify the rates in `scripts/agent-fixture-data.ts` first:
+
+```sh
+pnpm exec tsx --env-file=.env scripts/agent-live-evaluation.ts --live > results.json
+pnpm exec tsx scripts/agent-evaluation-report.ts < results.json
+pnpm exec tsx scripts/agent-evaluation-report.ts --review < results.json
+```
+
+Keep the report outside Git. The live runner reads `AGENT_API_KEY`, uses
+synthetic summaries without a database, and does not change Worker settings.
+The **$1 ceiling is per invocation**. When splitting one approved comparison
+across invocations (including `--smoke`), set `EVAL_PRIOR_RESERVED_MICRO_USD`
+to the cumulative `reserved` amount from earlier runs. Do not rerun against
+the same approval if earlier reservations are unknown. Each outbound request,
+including retries and judge calls, reserves 506 micro-USD at the pinned rates
+($0.10/$0.50 per million input/output tokens, 4096/192 token bounds).
+Missing usage retains the full estimate. A partial report exits nonzero;
+check `scheduled`, row count and judge coverage before interpreting results.
+
+`follow-ups-v1` uses five questions for each of six histories, twice per
+condition. Four attempts for one question run concurrently. Both conditions
+use `habit-analysis-v4` with `gpt-6-luna`, reasoning off, an 8-second coach
+deadline and the production tool loop. The experimental condition adds one
+synthetic exchange through `recentMessages`. Check `incompleteHistory` for
+context dropped at any model step. Tool reads return fixed synthetic facts.
+No persistence, older-window retrieval, multi-habit analysis or new response
+types are implemented by this experiment.
+
+The deterministic score checks the raw observation, evidence and required
+clarification for partial or empty histories. A separate call to the same
+model sees the exchange, follow-up and rendered answer (including any fallback),
+without the condition label. Treat the judge's three binary scores as exploratory.
+Use `--review` to rate six cases before looking at `rating` in the matching
+history rows (repeat 1). Compare agreement by dimension and record only
+aggregate results. Human calibration and voluntary return require participants.
+Latency measures the coach loop only; judge time and UI delivery are excluded.
+
+### 2026-12-30 results
+
+All 120 attempts completed. The experimental exchange was present at every
+model step in all 60 history trials. The judge rated every rendered answer.
+
+| Metric | Current | With one prior exchange |
+| --- | ---: | ---: |
+| Raw rubric passes | 54/60 | 42/60 |
+| Missing requested logging clarification | 6 | 11 |
+| Invalid output / timeout | 0 / 0 | 5 / 2 |
+| Factual fallback | 0/60 | 7/60 |
+| Judge: relevant / clear / useful (of 60) | 36 / 60 / 36 | 36 / 59 / 36 |
+| Median / p95 coach latency (ms) | 2789 / 4917 | 2575 / 6417 |
+| Model calls / retries | 123 / 0 | 107 / 0 |
+| Allowed summary / list calls (none rejected) | 58 / 5 | 42 / 5 |
+| Estimated coach cost | $0.006382 | $0.007109 |
+
+The history variant lost 12 paired passes and gained none. Eleven losses
+were on sparse, empty or partial histories. The prompt makes clarification
+optional; the rubric requires it for empty and partial histories. The renderer
+supplies the missing question. No parsed observation failed grounding.
+
+49/60 pairs produced identical rendered answers. The judge's usefulness
+decision matched across all 60 pairs. Both variants missed requests for an
+earlier week and comparison with another habit. The selected-habit summary
+only covers two fixed windows, and the response schema can only vary the
+clarification for fixed facts. Test explicit date selection and an explanation
+for unavailable data before adding persistent chat history. Keep Phase 6 on
+hold pending owner feedback; this comparison cannot predict voluntary use.
+
+The judge cost $0.005327 estimated. Including the separate four-attempt
+smoke test ($0.000570), the total estimate was **$0.019388** against
+**$0.182666 reserved** of $1. Two coach calls lacked usage and were charged
+the full reservation in the estimate. These amounts are not an invoice.

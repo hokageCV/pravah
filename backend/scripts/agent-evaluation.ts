@@ -15,7 +15,10 @@ type Trial = {
   attempts: readonly [Attempt | undefined, Attempt | undefined];
 };
 
-function scoreAttempt(trial: Trial, attempt: Attempt | undefined) {
+export function scoreAttempt(
+  trial: Omit<Trial, 'attempts'>,
+  attempt: Attempt | undefined,
+) {
   if (!attempt) return 'missing_attempt';
   if (attempt.model.status !== 'output') return attempt.model.status;
 

@@ -76,6 +76,14 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .describe('Set to false to disable Telegram account linking.'),
+  TELEGRAM_COACH_ENABLED: z
+    .unknown()
+    .optional()
+    .describe('Set to true to enable the Telegram coach for the pilot owner.'),
+  TELEGRAM_COACH_OWNER_USER_ID: z
+    .unknown()
+    .optional()
+    .describe('Pravah user ID of the sole Telegram coach pilot owner.'),
   // The agent validates these separately so a bad setting disables only it.
   AGENT_ENABLED: z
     .unknown()

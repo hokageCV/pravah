@@ -1,6 +1,7 @@
 import { and, eq, gt, lt, lte, or, sql } from 'drizzle-orm';
 import { createDb, type DbTransaction } from '@/db';
 import {
+  telegramCoachTickets,
   telegramLinks,
   telegramLinkTokens,
   telegramRateLimits,
@@ -191,6 +192,9 @@ export async function pruneTelegramData(env: EnvType) {
   const db = createDb(env);
   try {
     await db.batch([
+      db
+        .delete(telegramCoachTickets)
+        .where(lte(telegramCoachTickets.expiresAt, now)),
       db
         .delete(telegramLinkTokens)
         .where(lte(telegramLinkTokens.expiresAt, now)),

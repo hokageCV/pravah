@@ -283,6 +283,35 @@ export const telegramRateLimits = sqliteTable(
   (table) => [index('telegram_rate_limits_window_idx').on(table.windowStart)],
 );
 
+export const telegramCoachTickets = sqliteTable(
+  'telegram_coach_tickets',
+  {
+    id: text().primaryKey(),
+    userId: integer()
+      .notNull()
+      .references(() => telegramLinks.userId, { onDelete: 'cascade' }),
+    telegramUserId: text().notNull(),
+    linkCreatedAt: integer().notNull(),
+    originalMessageId: integer().notNull(),
+    originalMessageDate: integer().notNull(),
+    questionFingerprint: text().notNull(),
+    disclosureVersion: text().notNull(),
+    offeredHabitIds: text({ mode: 'json' }).$type<number[]>().notNull(),
+    habitId: integer(),
+    status: text({
+      enum: ['picking', 'disclosing', 'confirmed', 'cancelled'],
+    }).notNull(),
+    expiresAt: integer().notNull(),
+  },
+  (table) => [
+    unique('telegram_coach_tickets_source_unique').on(
+      table.userId,
+      table.originalMessageId,
+    ),
+    index('telegram_coach_tickets_expiry_idx').on(table.expiresAt),
+  ],
+);
+
 export const agentReservations = sqliteTable(
   'agent_reservations',
   {

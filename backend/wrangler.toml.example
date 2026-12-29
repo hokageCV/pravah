@@ -20,6 +20,8 @@ FRONTEND_URLS = ''
 BREVO_FROM_EMAIL = ''
 # TELEGRAM_BOT_USERNAME = 'PravahExampleBot'
 # TELEGRAM_LINKING_ENABLED = 'true'
+TELEGRAM_COACH_ENABLED = 'false'
+# TELEGRAM_COACH_OWNER_USER_ID = '1' # Pravah user ID, not Telegram sender ID
 # Agent is off unless explicitly enabled and every setting is valid.
 # Set AGENT_API_KEY as a Worker secret (see docs/agent-phase-1.md).
 AGENT_ENABLED = 'false'
@@ -43,3 +45,4 @@ DATABASE_AUTH_TOKEN = ''
 FRONTEND_URLS = 'http://localhost:3001'
 BREVO_FROM_EMAIL = ''
 AGENT_ENABLED = 'false'
+TELEGRAM_COACH_ENABLED = 'false'

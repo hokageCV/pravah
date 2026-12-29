@@ -179,13 +179,15 @@ were on sparse, empty or partial histories. The prompt makes clarification
 optional; the rubric requires it for empty and partial histories. The renderer
 supplies the missing question. No parsed observation failed grounding.
 
-49/60 pairs produced identical rendered answers. The judge's usefulness
-decision matched across all 60 pairs. Both variants missed requests for an
-earlier week and comparison with another habit. The selected-habit summary
-only covers two fixed windows, and the response schema can only vary the
-clarification for fixed facts. Test explicit date selection and an explanation
-for unavailable data before adding persistent chat history. Keep Phase 6 on
-hold pending owner feedback; this comparison cannot predict voluntary use.
+49/60 pairs produced identical rendered answers. Raw pass rates were 90% and
+70%; the judge rated usefulness at 60% for both and agreed across all 60 pairs.
+Both variants missed requests for an earlier week or another habit. The
+selected-habit summary covers two fixed windows, and the response schema can
+only vary clarification for fixed facts. These synthetic results do not measure
+voluntary use. After the owner interview, only [local Phase 6.1](agent-phase-6.md)
+was approved. The pilot and evidence follow-ups are deferred; deployment is not
+authorized. Test explicit date selection and explanations for unavailable data
+before adding persistent chat history.
 
 The judge cost $0.005327 estimated. Including the separate four-attempt
 smoke test ($0.000570), the total estimate was **$0.019388** against

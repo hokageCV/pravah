@@ -40,6 +40,36 @@ export function groundObservation(facts: HabitFacts, output: unknown) {
   return result.data;
 }
 
+// A is ambitious, B baseline and C the smallest step. Compare the two
+// boundaries separately: levels are ordered, but not equally spaced.
+function scaleBackInsight({ prior, recent }: HabitFacts) {
+  if (recent.loggedDays < prior.loggedDays) return;
+  for (const period of [prior, recent]) {
+    const { A, B, C } = period.daysByLevel;
+    if (
+      period.partialHistory ||
+      period.eligibleDays !== 7 ||
+      period.loggedDays < 3 ||
+      A + B + C !== period.loggedDays
+    )
+      return;
+  }
+
+  const share = (period: typeof prior, level: 'A' | 'C') =>
+    period.daysByLevel[level] / period.loggedDays;
+  const moreC = share(recent, 'C') - share(prior, 'C');
+  const lessA = share(prior, 'A') - share(recent, 'A');
+  // A simultaneous rise in both extremes is a mixed shift.
+  if (moreC < 0 || lessA < 0 || Math.max(moreC, lessA) < 0.25) return;
+
+  const level = moreC >= lessA ? 'C' : 'A';
+  const label =
+    level === 'C' ? 'Your smallest step (C)' : 'Your ambitious goal (A)';
+  const count = (period: typeof prior) =>
+    `${period.daysByLevel[level]} of ${period.loggedDays}`;
+  return `Your logs shifted toward smaller versions. ${label} went from ${count(prior)} logged days the week before to ${count(recent)} last week.`;
+}
+
 export function renderAnalysis(
   facts: HabitFacts,
   clarification?: z.infer<typeof clarificationCode> | null,
@@ -62,9 +92,11 @@ export function renderAnalysis(
   const sparse =
     code === 'partial_history' || prior.loggedDays + recent.loggedDays <= 1;
   const followUp = clarification ?? (sparse ? 'logging_coverage' : null);
+  const scaleBack = scaleBackInsight(facts);
 
   return {
     facts,
+    ...(scaleBack ? { scaleBack } : {}),
     observation: {
       code,
       text: comparisons[code],

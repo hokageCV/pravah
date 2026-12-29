@@ -1,8 +1,9 @@
 # Habit coach: owner-first pilot protocol
 
-**Decision, 2026-12-23: hold group rollout and Phase 6.** Zero live pilot
-samples reviewed. Owner verification, several days of observations and
-participant feedback are pending. The earlier smoke tests do not count.
+**Decision, 2026-12-30:** The owner pilot is deferred, and wider rollout remains
+on hold. Zero live pilot samples reviewed. The owner interview, smoke tests and
+synthetic evaluation do not count as usage. The owner approved
+[Phase 6.1 only for local work](agent-phase-6.md); deployment is not authorized.
 
 Local baseline at `98614a6`: all [Phase 5.6 local checks](agent-phase-5-6.md#local-checks)
 passed, including 11 selected Chromium tests, the network privacy test and
@@ -11,10 +12,10 @@ the deployed UI remain unverified in this review.
 
 ## Planned extension: Telegram (Phase 5.8)
 
-Keep the hold in place while testing single-habit questions via `/ask` and
-plain text. Require explicit consent before each read-only analysis.
-After web preflight and the Telegram exit checks pass in isolation, enable
-the linked owner's private chat only. Test ordinary use for one week.
+Test single-habit questions via `/ask` and plain text in isolation. Require
+explicit consent before each read-only analysis. If the pilot is separately
+authorized after web preflight and the Telegram exit checks pass, enable the
+linked owner's private chat only and test ordinary use for one week.
 
 - Record web and Telegram results separately. For Telegram, tally questions
   started, abandoned before confirmation, answered entirely in chat and
@@ -23,7 +24,7 @@ the linked owner's private chat only. Test ordinary use for one week.
   delivery failures and duplicate replies separately from analysis retries.
   Keep only aggregate counts, without chat identifiers or message text.
 - Review whether the owner returned voluntarily and found the answers useful.
-  A week alone cannot clear the Phase 6 gate or authorize wider access.
+  A week alone cannot clear the wider-rollout gate.
 
 ## Daily review
 
@@ -55,8 +56,9 @@ For each period also record:
 - **Decision:** review coverage, usefulness, synthetic retrieval cases and
   unresolved issues. For each significant failure, reproduce with a deterministic
   fixture, fix blockers and rerun the linked checks. Record results and limitations.
-  Advance only after recovery, web and Telegram checks pass, findings are reviewed and no
-  known isolation, consent, grounding or budget violations remain.
+  Widen access only after recovery, web and Telegram checks pass, pilot findings
+  are reviewed and no known isolation, consent, grounding or budget violations
+  remain. Group access still requires explicit approval.
 
 ## Preflight
 

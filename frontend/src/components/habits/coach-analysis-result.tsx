@@ -3,6 +3,7 @@ import type { renderAnalysis } from '../../../../backend/src/modules/agent/agent
 
 type AnalysisResult = {
   summary: string;
+  scaleBack?: string;
   followUp?:
     | { kind: 'logging_coverage' }
     | { kind: 'planned_days'; loggedDays: number };
@@ -72,7 +73,9 @@ export function readCoachResult(
       followUp = { kind: clarification, loggedDays: recent.loggedDays };
   }
 
-  return { summary, followUp };
+  const scaleBack =
+    typeof result.scaleBack === 'string' ? result.scaleBack : undefined;
+  return { summary, scaleBack, followUp };
 }
 
 export function CoachAnalysisResult({ result }: { result: AnalysisResult }) {
@@ -81,6 +84,7 @@ export function CoachAnalysisResult({ result }: { result: AnalysisResult }) {
       <p role='status' className='text-base font-semibold'>
         {result.summary}
       </p>
+      {result.scaleBack && <p>{result.scaleBack}</p>}
       {result.followUp && (
         <div className='border-t border-c-border pt-3'>
           {result.followUp.kind === 'logging_coverage' ? (

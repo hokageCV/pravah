@@ -38,6 +38,7 @@ const window = z.object({
 const analysisFacts = z.object({
   source: z.enum(['model', 'facts']),
   facts: z.object({ recent: window, prior: window }),
+  scaleBack: z.unknown().optional(),
   clarificationCode: z.unknown().optional(),
 });
 
@@ -64,7 +65,7 @@ function renderTelegramAnalysis(env: EnvType, habitId: number, body: unknown) {
           clarification: code.data,
         })
       : null;
-  const { observation, limitation, clarification } = grounded
+  const { observation, scaleBack, limitation, clarification } = grounded
     ? renderAnalysis(facts, grounded.clarification)
     : baseline;
   const frontend = new URL(env.FRONTEND_URLS.split(',')[0].trim());
@@ -74,6 +75,8 @@ function renderTelegramAnalysis(env: EnvType, habitId: number, body: unknown) {
       : null;
   return [
     grounded ? observation.text : `Factual fallback: ${observation.text}`,
+    // Recompute from counts, but preserve older saved replies without this field.
+    ...(scaleBack && parsed.data.scaleBack !== undefined ? [scaleBack] : []),
     formatWindow('Recent', facts.recent),
     formatWindow('Prior', facts.prior),
     limitation,

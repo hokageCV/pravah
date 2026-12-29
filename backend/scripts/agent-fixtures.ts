@@ -30,7 +30,7 @@ import {
   createAgentModel,
 } from '../src/modules/agent/agent.model';
 import { inputFramingOverhead } from '../src/modules/agent/agent.model-context';
-import type { renderAnalysis } from '../src/modules/agent/agent.observations';
+import { renderAnalysis } from '../src/modules/agent/agent.observations';
 import { createAgentRoutes } from '../src/modules/agent/agent.routes';
 import { runAgentContextFixtures } from './agent-context-fixtures';
 import { runDeadlineFixtures } from './agent-deadline-fixtures';
@@ -165,6 +165,48 @@ async function main() {
 
     const direct = await buildHabitContext(db, 1, 10, clock());
     assert.equal(direct.status, 'ready');
+    const scaleBack = (before: string, after: string, eligibleDays = 7) => {
+      const window = (period: typeof direct.facts.prior, logs: string) => ({
+        ...period,
+        loggedDays: logs.length,
+        daysByLevel: {
+          A: logs.match(/A/g)?.length ?? 0,
+          B: logs.match(/B/g)?.length ?? 0,
+          C: logs.match(/C/g)?.length ?? 0,
+        },
+      });
+      return renderAnalysis({
+        prior: {
+          ...window(direct.facts.prior, before),
+          eligibleDays,
+          partialHistory: eligibleDays < 7,
+        },
+        recent: window(direct.facts.recent, after),
+      }).scaleBack;
+    };
+    assert.match(
+      scaleBack('AAAA', 'AAAB') ?? '',
+      /ambitious goal \(A\) went from 4 of 4 logged days the week before to 3 of 4 last week/,
+    );
+    assert.match(
+      scaleBack('BBB', 'BBCCC') ?? '',
+      /smallest step \(C\) went from 0 of 3 logged days the week before to 3 of 5 last week/,
+    );
+    assert.match(scaleBack('AAA', 'CCC') ?? '', /smallest step/);
+    assert.match(scaleBack('AAAA', 'BBBC') ?? '', /ambitious goal/);
+    assert.match(scaleBack('ABBB', 'CCCC') ?? '', /smallest step/);
+    assert.equal(scaleBack('AAA', 'CCC', 4), undefined);
+    for (const [before, after] of [
+      ['AA', 'CC'], // sparse
+      ['AAAA', 'CCC'], // logging fell
+      ['BBBB', 'AACC'], // both extremes rose
+      ['AACC', 'BBBB'], // both extremes fell
+      ['AAAAA', 'AAAAB'], // below threshold
+      ['BBC', 'BBBBCC'], // same shares, more days
+      ['CCB', 'AAA'], // larger versions
+      ['AAA', 'CC?'], // unclassified log
+    ])
+      assert.equal(scaleBack(before, after), undefined, `${before} → ${after}`);
     await runAgentContextFixtures(config, direct.facts);
     await runDeadlineFixtures(config, direct.facts);
     await runRetryFixtures(env, tokens[0], body, reserve, countSinceClear, db);
@@ -1097,9 +1139,43 @@ async function main() {
     const reservations = await db.select().from(agentReservations);
     assert.equal(reservations.length, 1);
     assert.equal(reservations[0].reservedMicroUsd, reserve);
+    // The same verified counts must reach the web client even if the model
+    // reports the wrong direction and the analysis falls back to facts.
+    await db.insert(habitLogs).values(
+      [
+        '2025-12-25',
+        '2025-12-26',
+        '2025-12-27',
+        '2026-01-01',
+        '2026-01-02',
+        '2026-01-03',
+      ].map((date) => ({
+        habitId: 13,
+        date,
+        goalLevel: date.startsWith('2025') ? ('B' as const) : ('C' as const),
+      })),
+    );
+    for (const source of ['model', 'facts']) {
+      script = async () => ({
+        status: 'output',
+        output: {
+          ...fewerOutput,
+          observation: source === 'model' ? 'same' : 'fewer',
+        },
+      });
+      const result = await (
+        await post({ ...body, habitId: 13 })
+      ).json<Analysis>();
+      assert.equal(result.source, source);
+      assert.match(
+        result.scaleBack ?? '',
+        /smallest step \(C\) went from 0 of 3 logged days the week before to 3 of 3 last week/,
+      );
+    }
+    assert.equal(calls, 3);
     await db.$client.execute('DROP TABLE agent_reservations');
     assert.equal((await post()).status, 503);
-    assert.equal(calls, 1);
+    assert.equal(calls, 3);
 
     console.info('Agent fixtures passed (SQLite, Hono, scripted OpenAI SDK).');
   } finally {

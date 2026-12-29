@@ -226,13 +226,34 @@ test('mobile: pending analysis respects Retry-After and accepts a local follow-u
           },
           json: { status: 'pending' },
         });
-      return route.fulfill({ json: modelAnswer });
+      return route.fulfill({
+        json: {
+          ...modelAnswer,
+          facts: {
+            ...modelAnswer.facts,
+            prior: {
+              ...modelAnswer.facts.prior,
+              loggedDays: 3,
+              daysByLevel: { A: 3, B: 0, C: 0 },
+            },
+          },
+          observation: {
+            code: 'same',
+            text: 'Both windows have the same number of logged days (3 each).',
+          },
+          scaleBack:
+            'Your logs shifted toward smaller versions. Your ambitious goal (A) went from 3 of 3 logged days the week before to 1 of 3 last week.',
+        },
+      });
     });
     await submit(page);
     await expectPrivate(
       page.getByText(
-        'You logged this habit on 3 days in the last week, compared with 6 days the week before.',
+        'You logged this habit on 3 days in each of the last two weeks.',
       ),
+    );
+    await expectPrivate(
+      page.getByText(/Your ambitious goal \(A\) went from 3 of 3/),
     );
     expect(calls).toHaveLength(2);
     expect(calls[1].time - calls[0].time).toBeGreaterThanOrEqual(1950);

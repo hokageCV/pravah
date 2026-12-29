@@ -469,6 +469,16 @@ async function main() {
     assert.equal((await db.select().from(agentRuns)).length, 0);
     assert.equal(providerPayloads.length, 3);
 
+    // Keep four logged days, shifting from all B to all C.
+    await db.delete(habitLogs).where(eq(habitLogs.habitId, 10));
+    await db.insert(habitLogs).values([
+      ...logs.slice(0, 4),
+      ...[1, 2, 3, 4].map((day) => ({
+        habitId: 10,
+        date: date(day),
+        goalLevel: 'C' as const,
+      })),
+    ]);
     await send(originalMessage(9, '/ask Meditation'));
     respondToProvider = async () => {
       await delay(1_200);
@@ -490,14 +500,33 @@ async function main() {
       .update(agentRuns)
       .set({ dueAt: Date.now() - 1 })
       .where(eq(agentRuns.id, interrupted.id));
-    respondToProvider = provider;
+    respondToProvider = () =>
+      scriptedOpenAI(JSON.stringify({ ...fewerOutput, observation: 'same' }));
     await Promise.all(await tap(interruptedRetry, { timeoutMs: '1000' }));
     const [resumed] = await db.select().from(agentRuns);
     assert.equal(resumed.id, interrupted.id);
     assert.equal(resumed.requestKey, interrupted.requestKey);
     assert.equal(resumed.attempts, 2);
     assert.equal(resumed.status, 'completed');
-    assert.match(latestBotMessage().text, /2 fewer logged days/);
+    assert.match(latestBotMessage().text, /same number of logged days/);
+    assert.match(
+      latestBotMessage().text,
+      /smallest step \(C\) went from 0 of 4 logged days the week before to 4 of 4 last week/,
+    );
+    assert.doesNotMatch(latestBotMessage().text, /Factual fallback/);
+    await tap(callbackMessage(latestBotMessage(), 'Delete'));
+
+    // A wrong direction triggers factual fallback with the same level evidence.
+    respondToProvider = provider;
+    await send(originalMessage(10, '/ask Meditation'));
+    await Promise.all(
+      await tap(callbackMessage(latestBotMessage(), 'Confirm analysis')),
+    );
+    assert.match(latestBotMessage().text, /Factual fallback/);
+    assert.match(
+      latestBotMessage().text,
+      /smallest step \(C\) went from 0 of 4 logged days the week before to 4 of 4 last week/,
+    );
     await tap(callbackMessage(latestBotMessage(), 'Delete'));
 
     await send(originalMessage(5, '/ask Meditation'));
@@ -515,7 +544,7 @@ async function main() {
     await db.transaction((tx) => revokeLink(tx, 1));
     releaseSecond.resolve(provider());
     await Promise.all(secondJobs);
-    assert.equal(providerPayloads.length, 6);
+    assert.equal(providerPayloads.length, 7);
     assert.deepEqual(botMessages.get(second.message_id), beforeUnlink);
     assert.deepEqual(unexpectedFetches, []);
     console.log(

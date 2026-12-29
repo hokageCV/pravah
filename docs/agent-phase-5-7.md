@@ -9,13 +9,29 @@ passed, including 11 selected Chromium tests, the network privacy test and
 the backend fixtures for access, analysis and recovery. Vendor capture and
 the deployed UI remain unverified in this review.
 
+## Planned extension: Telegram (Phase 5.8)
+
+Keep the hold in place while testing single-habit questions via `/ask` and
+plain text. Require explicit consent before each read-only analysis.
+After web preflight and the Telegram exit checks pass in isolation, enable
+the linked owner's private chat only. Test ordinary use for one week.
+
+- Record web and Telegram results separately. For Telegram, tally questions
+  started, abandoned before confirmation, answered entirely in chat and
+  requiring the app. Exclude independent source verification from app use.
+- Count requests that needed follow-up context or multiple habits. Record
+  delivery failures and duplicate replies separately from analysis retries.
+  Keep only aggregate counts, without chat identifiers or message text.
+- Review whether the owner returned voluntarily and found the answers useful.
+  A week alone cannot clear the Phase 6 gate or authorize wider access.
+
 ## Daily review
 
 Review normal, sparse and partial histories across several UTC days. Keep
 only aggregate findings here. Delete sample sheets after aggregation. Replace
 the pending row for each review period and list missing measurements explicitly.
 
-| UTC period | Normal / sparse / partial / unverified | Model / fallback / error / unresolved | Matched / mismatched / unchecked | Useful yes / no / unsure / skipped |
+| UTC period and channel | Normal / sparse / partial / unverified | Model / fallback / error / unresolved | Matched / mismatched / unchecked | Useful yes / no / unsure / skipped |
 | --- | --- | --- | --- | --- |
 | Pending | — | — | — | — |
 
@@ -39,7 +55,7 @@ For each period also record:
 - **Decision:** review coverage, usefulness, synthetic retrieval cases and
   unresolved issues. For each significant failure, reproduce with a deterministic
   fixture, fix blockers and rerun the linked checks. Record results and limitations.
-  Advance only after recovery and UI checks pass, findings are reviewed and no
+  Advance only after recovery, web and Telegram checks pass, findings are reviewed and no
   known isolation, consent, grounding or budget violations remain.
 
 ## Preflight

@@ -47,6 +47,55 @@ See [tool fixtures](../backend/scripts/agent-tool-fixtures.ts),
 | 22 | Another user attempts run management | Return 404 |
 | 23 | Owner cancels and deletes a run | Both operations succeed |
 
+## Telegram verification
+
+```mermaid
+sequenceDiagram
+  participant U as Linked owner
+  participant T as Telegram webhook
+  participant D as Pravah database
+  participant A as Shared analysis service
+  U->>T: Ask about one habit
+  T->>D: Verify link, access and active habit
+  T-->>U: Offer picker if needed, then disclosure
+  U->>T: Confirm
+  T->>D: Claim ticket once
+  T-->>U: Edit reply to show Retry and Delete
+  T->>A: Analyze with ticket's stable request key
+  A->>D: Check spend, save progress and grounded result
+  T->>D: Recheck access and ticket
+  T-->>U: Edit the same reply with the result
+  alt Result delivery failed
+    U->>T: Retry
+    T->>A: Replay or resume with the same key
+    T-->>U: Update reply after access check
+  else Owner deletes
+    U->>T: Delete
+    T->>D: Remove ticket and run together
+  end
+```
+
+**Failure reproduced offline:** A provider call can finish while Telegram
+rejects the result edit. Starting over with a new key could spend the owner's
+budget twice. The bot publishes controls before analysis and uses a stable
+key for recovery. This costs an extra Telegram edit, and an uncertain edit
+can briefly delay deletion. The webhook fixture simulates a failed edit and
+checks that retry recovers the completed result without another provider call.
+
+From `backend/`, run `pnpm test:telegram-coach` and
+`pnpm test:telegram-coach-webhook`. The first checks owner access, habit
+selection, consent and ticket expiry. The second exercises the webhook with
+fake Telegram delivery and scripted provider responses, including duplicate
+confirmation, failed edits, interrupted analysis, retry, deletion and unlinking.
+`pnpm test:agent` covers ticket cleanup on the 15-minute schedule.
+
+Before the owner trial, verify in a real linked private chat that Telegram
+preserves the original question and keyboard on callback updates after
+editing the picker. Check both a direct habit match and a picker selection.
+Verify the habit link opens the correct signed-in page. Confirm `/log`,
+`/status`, reminders and web analysis still work with Telegram coaching off.
+Record redacted outcomes in the [pilot review](agent-phase-5-7.md).
+
 ## Check the scoring rubric offline
 
 From `backend/`, run `pnpm exec tsx scripts/agent-evaluation-fixtures.ts`.

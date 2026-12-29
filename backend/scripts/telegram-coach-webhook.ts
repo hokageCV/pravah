@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { createDb } from '../src/db';
@@ -10,6 +11,7 @@ import {
   agentRuns,
   habitLogs,
   habits,
+  telegramCoachTickets,
   telegramLinks,
 } from '../src/db/schema';
 import type { TelegramMessage } from '../src/modules/telegram/telegram.bot';
@@ -81,6 +83,7 @@ async function main() {
   let updateId = 1;
   const provider = () => scriptedOpenAI(JSON.stringify(fewerOutput));
   let respondToProvider: () => Response | Promise<Response> = provider;
+  let rejectNextEdit = false;
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.href === 'https://api.openai.com/v1/chat/completions') {
@@ -113,8 +116,21 @@ async function main() {
         reply_to_message: original,
       });
     } else if (method === 'editMessageText') {
+      if (rejectNextEdit) {
+        rejectNextEdit = false;
+        return Response.json({ ok: false }, { status: 502 });
+      }
       const message = botMessages.get(body.message_id ?? 0);
       assert(message);
+      if (
+        message.text === body.text &&
+        JSON.stringify(message.reply_markup) ===
+          JSON.stringify(body.reply_markup)
+      )
+        return Response.json(
+          { ok: false, description: 'Bad Request: message is not modified' },
+          { status: 400 },
+        );
       botMessages.set(message.message_id, {
         ...message,
         text: body.text,
@@ -160,6 +176,7 @@ async function main() {
         id?: number;
         signal?: AbortSignal;
         secret?: string;
+        timeoutMs?: string;
       } = {},
     ) {
       const jobs: Promise<unknown>[] = [];
@@ -179,6 +196,7 @@ async function main() {
         {
           ...env,
           PORT: String(env.PORT),
+          AGENT_TIMEOUT_MS: options.timeoutMs ?? env.AGENT_TIMEOUT_MS,
           TELEGRAM_COACH_ENABLED: options.enabled === false ? 'false' : 'true',
         },
         {
@@ -216,6 +234,16 @@ async function main() {
       const message = botMessages.get(nextBotMessage);
       assert(message);
       return message;
+    }
+    async function expireEditLease(
+      callback: ReturnType<typeof callbackMessage>,
+    ) {
+      // Advance only the edit lease so the fixture needn't sleep 12 seconds.
+      const ticketId = callback.data.split(':')[1];
+      await db
+        .update(telegramCoachTickets)
+        .set({ editLeaseUntil: Date.now() - 1 })
+        .where(eq(telegramCoachTickets.id, ticketId));
     }
 
     const rejected = originalMessage(1, '/ask Meditation');
@@ -260,7 +288,9 @@ async function main() {
     assert.equal(jobs.length, 1);
     httpAbort.abort();
     await entered.promise;
-    assert.equal(latestBotMessage().text, disclosure.text);
+    const running = latestBotMessage();
+    const retry = callbackMessage(running, 'Retry');
+    const remove = callbackMessage(running, 'Delete');
     assert(
       calls.some(
         ({ method, body }) =>
@@ -268,9 +298,15 @@ async function main() {
       ),
     );
     assert.deepEqual(await tap(confirm, { id: confirmId }), []);
-    assert.deepEqual(await tap(confirm), []);
+    await Promise.all(await tap(confirm));
+    await Promise.all(await tap(retry));
+    assert.equal(providerPayloads.length, 1);
+    rejectNextEdit = true;
     release.resolve(provider());
     await Promise.all(jobs);
+    assert.match(latestBotMessage().text, /Analysis was requested/);
+    await expireEditLease(retry);
+    await Promise.all(await tap(retry));
     assert.equal(providerPayloads.length, 1);
     assert.match(providerPayloads[0], /How consistent was I\?/);
     const result = latestBotMessage();
@@ -281,13 +317,84 @@ async function main() {
     assert(result.text.includes(`Prior (${date(14)} to ${date(8)} UTC): 4/7`));
     assert.match(result.text, /A: 2, B: 0, C: 0/);
     assert.match(result.text, /unlogged days/);
+    assert.match(
+      result.text,
+      /Reflection: How many days per week did you plan/,
+    );
+    assert.doesNotMatch(result.text, /Factual fallback/);
     assert.match(result.text, /https:\/\/app\.example\.test\/habits\/10/);
     assert.deepEqual(calls.at(-1)?.body.link_preview_options, {
       is_disabled: true,
     });
-    assert.deepEqual(result.reply_markup, { inline_keyboard: [] });
-    assert.equal((await db.select().from(agentRuns)).length, 1);
+    const [stored] = await db.select().from(agentRuns);
+    assert(stored?.result);
+    assert.equal(stored.requestKey, retry.data.slice(0, -2));
     assert.equal((await db.select().from(agentReservations)).length, 1);
+    const missingOriginal = { ...running, reply_to_message: undefined };
+    const forgedCallbacks = [
+      {
+        ...remove,
+        message: { ...missingOriginal, message_id: running.message_id + 100 },
+      },
+      { ...retry, message: missingOriginal },
+      {
+        ...retry,
+        message: {
+          ...running,
+          reply_to_message: { ...question, text: 'Different question' },
+        },
+      },
+      { ...remove, message: { ...running, reply_markup: undefined } },
+    ];
+    for (const forged of forgedCallbacks)
+      assert.deepEqual(await tap(forged), []);
+    assert.equal((await db.select().from(agentRuns)).length, 1);
+    assert.equal(latestBotMessage().text, result.text);
+
+    // Recheck habit ownership even when the run has a cached result.
+    await db.update(habits).set({ userId: 2 }).where(eq(habits.id, 10));
+    const callCount = calls.length;
+    await Promise.all(await tap(retry));
+    assert(
+      !calls
+        .slice(callCount)
+        .some(({ method }) => method === 'editMessageText'),
+    );
+    assert.equal(providerPayloads.length, 1);
+    await db.update(habits).set({ userId: 1 }).where(eq(habits.id, 10));
+
+    // Cached body text is never rendered verbatim; unknown codes use facts.
+    const storedBody = stored.result.body;
+    assert(storedBody && typeof storedBody === 'object');
+    await db
+      .update(agentRuns)
+      .set({
+        result: {
+          ...stored.result,
+          body: {
+            ...storedBody,
+            clarificationCode: 'untrusted code',
+            clarification: 'untrusted text',
+          },
+        },
+      })
+      .where(eq(agentRuns.id, stored.id));
+    await Promise.all(await tap(retry));
+    assert.match(latestBotMessage().text, /^Factual fallback:/);
+    assert.doesNotMatch(latestBotMessage().text, /untrusted|Reflection:/);
+    await Promise.all(await tap(retry)); // A Telegram "not modified" is success.
+    await tap({ ...remove, message: missingOriginal });
+    assert.match(
+      latestBotMessage().text,
+      /deleted from Pravah.*does not delete your original Telegram question/,
+    );
+    assert.deepEqual(latestBotMessage().reply_to_message, question);
+    assert.deepEqual(latestBotMessage().reply_markup, { inline_keyboard: [] });
+    assert.equal((await db.select().from(agentRuns)).length, 0);
+    assert.equal((await db.select().from(telegramCoachTickets)).length, 0);
+    assert.deepEqual(await tap(retry), []);
+    assert.deepEqual(await tap(confirm), []);
+    assert.equal(providerPayloads.length, 1);
     await send(originalMessage(6, '/status'));
     assert.match(latestBotMessage().text, /Meditation: A/);
     assert.equal(calls.at(-1)?.body.reply_parameters, undefined);
@@ -298,6 +405,100 @@ async function main() {
     assert.match(latestBotMessage().text, /cancelled/);
     await tap(callbackMessage(cancel, 'Confirm analysis'));
     assert.equal(providerPayloads.length, 1);
+
+    await db
+      .update(habits)
+      .set({ createdAt: `${date(0)} 00:00:00` })
+      .where(eq(habits.id, 10));
+    await send(originalMessage(7, '/ask Meditation'));
+    const missedConfirm = callbackMessage(
+      latestBotMessage(),
+      'Confirm analysis',
+    );
+    rejectNextEdit = true;
+    await Promise.all(await tap(missedConfirm));
+    assert.equal(providerPayloads.length, 1);
+    assert.equal(latestBotMessage().text, missedConfirm.message.text);
+    await expireEditLease(missedConfirm);
+    await Promise.all(await tap(missedConfirm));
+    assert.equal(providerPayloads.length, 1);
+    assert.equal((await db.select().from(agentRuns)).length, 0);
+    const recovered = latestBotMessage();
+    await Promise.all(await tap(callbackMessage(recovered, 'Retry')));
+    assert.equal(providerPayloads.length, 2);
+    assert.match(latestBotMessage().text, /^Factual fallback:/);
+    assert.match(latestBotMessage().text, /no eligible dates/);
+    assert.doesNotMatch(latestBotMessage().text, /0\/0/);
+    await tap(callbackMessage(recovered, 'Delete'));
+
+    await db
+      .update(habits)
+      .set({ createdAt: `${date(30)} 00:00:00` })
+      .where(eq(habits.id, 10));
+    await send(originalMessage(8, '/ask Meditation'));
+    const enteredDelete = Promise.withResolvers<void>();
+    const releaseDelete = Promise.withResolvers<Response>();
+    respondToProvider = () => {
+      enteredDelete.resolve();
+      return releaseDelete.promise;
+    };
+    const pending = await tap(
+      callbackMessage(latestBotMessage(), 'Confirm analysis'),
+    );
+    await enteredDelete.promise;
+    const pendingMessage = latestBotMessage();
+    const pendingRetry = callbackMessage(pendingMessage, 'Retry');
+    const pendingDelete = callbackMessage(pendingMessage, 'Delete');
+    assert(pendingMessage.reply_to_message);
+    await tap({
+      ...pendingDelete,
+      message: {
+        ...pendingMessage,
+        reply_to_message: {
+          ...pendingMessage.reply_to_message,
+          text: 'Edited question',
+        },
+      },
+    });
+    const deleted = latestBotMessage();
+    releaseDelete.resolve(provider());
+    await Promise.all(pending);
+    assert.match(deleted.text, /deleted from Pravah/);
+    assert.deepEqual(latestBotMessage(), deleted);
+    assert.deepEqual(await tap(pendingRetry), []);
+    assert.equal((await db.select().from(agentRuns)).length, 0);
+    assert.equal(providerPayloads.length, 3);
+
+    await send(originalMessage(9, '/ask Meditation'));
+    respondToProvider = async () => {
+      await delay(1_200);
+      return provider();
+    };
+    await Promise.all(
+      await tap(callbackMessage(latestBotMessage(), 'Confirm analysis'), {
+        timeoutMs: '1000',
+      }),
+    );
+    const [interrupted] = await db.select().from(agentRuns);
+    assert.equal(interrupted?.status, 'queued');
+    assert.equal(interrupted.attempts, 1);
+    assert.equal(providerPayloads.length, 4);
+    const interruptedRetry = callbackMessage(latestBotMessage(), 'Retry');
+    await Promise.all(await tap(interruptedRetry, { timeoutMs: '1000' }));
+    assert.equal(providerPayloads.length, 4);
+    await db
+      .update(agentRuns)
+      .set({ dueAt: Date.now() - 1 })
+      .where(eq(agentRuns.id, interrupted.id));
+    respondToProvider = provider;
+    await Promise.all(await tap(interruptedRetry, { timeoutMs: '1000' }));
+    const [resumed] = await db.select().from(agentRuns);
+    assert.equal(resumed.id, interrupted.id);
+    assert.equal(resumed.requestKey, interrupted.requestKey);
+    assert.equal(resumed.attempts, 2);
+    assert.equal(resumed.status, 'completed');
+    assert.match(latestBotMessage().text, /2 fewer logged days/);
+    await tap(callbackMessage(latestBotMessage(), 'Delete'));
 
     await send(originalMessage(5, '/ask Meditation'));
     const second = latestBotMessage();
@@ -310,17 +511,12 @@ async function main() {
     const secondJobs = await tap(callbackMessage(second, 'Confirm analysis'));
     assert.equal(secondJobs.length, 1);
     await enteredSecond.promise;
+    const beforeUnlink = latestBotMessage();
     await db.transaction((tx) => revokeLink(tx, 1));
     releaseSecond.resolve(provider());
     await Promise.all(secondJobs);
-    assert.equal(providerPayloads.length, 2);
-    assert.equal(botMessages.get(second.message_id)?.text, second.text);
-    assert(
-      !calls.some(
-        ({ method, body }) =>
-          method === 'editMessageText' && body.message_id === second.message_id,
-      ),
-    );
+    assert.equal(providerPayloads.length, 6);
+    assert.deepEqual(botMessages.get(second.message_id), beforeUnlink);
     assert.deepEqual(unexpectedFetches, []);
     console.log(
       'Telegram coach webhook fixtures passed (fake Telegram and scripted provider).',

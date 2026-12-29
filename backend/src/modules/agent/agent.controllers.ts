@@ -13,7 +13,7 @@ import {
 import { disclosure } from './agent.disclosure';
 import { matchHabits, matchInput } from './agent.matches';
 import type { AgentModel } from './agent.model';
-import { agentRequestKeySchema } from './agent.run-store';
+import { webAgentRequestKeySchema } from './agent.run-store';
 
 export type { AgentTrace } from './agent.analysis';
 export { disclosure } from './agent.disclosure';
@@ -133,7 +133,7 @@ export function analyzeHabit({
       const requestKey = c.req.header('Idempotency-Key');
       if (
         requestKey !== undefined &&
-        !agentRequestKeySchema.safeParse(requestKey).success
+        !webAgentRequestKeySchema.safeParse(requestKey).success
       ) {
         telemetry.outcome = 'invalid_request_key';
         return c.json(

@@ -296,6 +296,8 @@ export const telegramCoachTickets = sqliteTable(
     originalMessageDate: integer().notNull(),
     questionFingerprint: text().notNull(),
     disclosureVersion: text().notNull(),
+    botMessageId: integer(),
+    editLeaseUntil: integer(),
     offeredHabitIds: text({ mode: 'json' }).$type<number[]>().notNull(),
     habitId: integer(),
     status: text({

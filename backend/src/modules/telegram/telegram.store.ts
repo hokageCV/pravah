@@ -187,14 +187,19 @@ export async function revokeLink(tx: DbTransaction, userId: number) {
     .where(eq(telegramLinkTokens.userId, userId));
 }
 
+export async function pruneExpiredCoachTickets(
+  db: ReturnType<typeof createDb>,
+) {
+  await db
+    .delete(telegramCoachTickets)
+    .where(lte(telegramCoachTickets.expiresAt, nowInSeconds()));
+}
+
 export async function pruneTelegramData(env: EnvType) {
   const now = nowInSeconds();
   const db = createDb(env);
   try {
     await db.batch([
-      db
-        .delete(telegramCoachTickets)
-        .where(lte(telegramCoachTickets.expiresAt, now)),
       db
         .delete(telegramLinkTokens)
         .where(lte(telegramLinkTokens.expiresAt, now)),

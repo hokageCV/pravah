@@ -6,7 +6,10 @@ import {
   REMINDER_CRON,
   sendDailyReminders,
 } from './modules/telegram/telegram.reminders';
-import { pruneTelegramData } from './modules/telegram/telegram.store';
+import {
+  pruneExpiredCoachTickets,
+  pruneTelegramData,
+} from './modules/telegram/telegram.store';
 
 const DAILY_PRUNE_CRON = '17 3 * * *';
 const AGENT_PRUNE_CRON = '*/15 * * * *';
@@ -18,6 +21,7 @@ export default {
       const db = createDb(env);
       try {
         await pruneExpiredAgentRuns(db);
+        await pruneExpiredCoachTickets(db);
       } catch {
         throw new Error('Agent data pruning failed');
       } finally {

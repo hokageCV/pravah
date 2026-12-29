@@ -57,6 +57,13 @@
       "when": 1798573120778,
       "tag": "0007_telegram_coach_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798574083576,
+      "tag": "0008_telegram_coach_controls",
+      "breakpoints": true
     }
   ]
 }

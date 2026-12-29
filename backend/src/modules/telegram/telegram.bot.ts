@@ -24,7 +24,19 @@ async function callBot(
         body: JSON.stringify(body),
       },
     );
-    await response.body?.cancel();
+    if (method === 'editMessageText' && response.status === 400) {
+      const body = await response.json().catch(() => null);
+      if (
+        body &&
+        typeof body === 'object' &&
+        'description' in body &&
+        typeof body.description === 'string' &&
+        body.description.startsWith('Bad Request: message is not modified')
+      )
+        return true;
+    } else {
+      await response.body?.cancel();
+    }
     if (response.ok) return true;
     console.warn('Telegram request rejected', {
       method,

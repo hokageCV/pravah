@@ -16,6 +16,7 @@ import {
   getTelegramCoachTicketUser,
   handleTelegramCoachCallback,
   isTelegramCoachCallback,
+  isTelegramCoachDeleteCallback,
   isTelegramCoachQuestion,
   startTelegramCoachQuestion,
 } from './telegram.coach';
@@ -143,7 +144,11 @@ async function coachCallbackWebhook(
     ) ?? [];
   let reply: CallbackReply | undefined;
   try {
-    if (c.env.TELEGRAM_COACH_ENABLED === 'true' && data && original.success) {
+    if (
+      c.env.TELEGRAM_COACH_ENABLED === 'true' &&
+      data &&
+      (original.success || isTelegramCoachDeleteCallback(data))
+    ) {
       const outcome = await processUpdate<
         | Awaited<ReturnType<typeof handleTelegramCoachCallback>>
         | { kind: 'limited' }
@@ -162,8 +167,11 @@ async function coachCallbackWebhook(
             {
               ...actor,
               data,
+              messageId: message.message_id,
               presentedButtons,
-              original: coachOriginal(original.data),
+              original: original.success
+                ? coachOriginal(original.data)
+                : undefined,
             },
             now,
           ),
@@ -177,10 +185,13 @@ async function coachCallbackWebhook(
               actor.chatId,
               message.message_id,
               {
-                notice: 'Analyzing habit…',
+                notice:
+                  outcome.mode === 'start'
+                    ? 'Analyzing habit…'
+                    : 'Checking analysis…',
               },
             ),
-            runTelegramCoach(c.env, token, actor, message.message_id, outcome),
+            runTelegramCoach(c.env, token, actor, outcome),
           ]),
         );
         return c.body(null, HttpStatusCodes.OK);
@@ -196,6 +207,10 @@ async function coachCallbackWebhook(
           )))
       ) {
         reply = { edit: outcome.message };
+      } else if (outcome?.kind === 'deleted') {
+        reply = { notice: 'Deleted from Pravah.', edit: outcome.message };
+      } else if (outcome?.kind === 'busy') {
+        reply = { notice: 'An update is being sent. Try again shortly.' };
       } else if (outcome?.kind === 'limited') {
         reply = { notice: 'Too many Telegram actions. Try again in a minute.' };
       } else if (outcome) {

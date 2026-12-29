@@ -9,7 +9,7 @@ const observationCode = z.enum([
   'partial_history',
 ]);
 const evidenceRef = z.enum(['prior', 'recent']);
-const clarificationCode = z.enum(['logging_coverage', 'planned_days']);
+export const clarificationCode = z.enum(['logging_coverage', 'planned_days']);
 
 export const observationSchema = z.strictObject({
   observation: observationCode,

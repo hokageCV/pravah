@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
 import type { createDb } from '../src/db';
-import { agentRuns, telegramUpdates } from '../src/db/schema';
+import {
+  agentRuns,
+  telegramCoachTickets,
+  telegramLinks,
+  telegramUpdates,
+} from '../src/db/schema';
 import type { EnvType } from '../src/env';
 import worker from '../src/index';
 import { createAgentRunStore } from '../src/modules/agent/agent.run-store';
-import { setFixtureAccess } from './agent-fixture-data';
+import { clock, setFixtureAccess } from './agent-fixture-data';
 
 export async function checkAgentWorker(
   db: ReturnType<typeof createDb>,
@@ -29,11 +35,20 @@ export async function checkAgentWorker(
     /idempotency-key/i,
   );
 
-  const schedule = (cron: string) =>
-    worker.scheduled(
-      { cron, scheduledTime: Date.now(), noRetry() {} },
-      { ...env, TELEGRAM_BOT_TOKEN: undefined },
-    );
+  const expiresAt = clock().getTime() / 1_000;
+  async function schedule(cron: string, now = expiresAt) {
+    const scheduledTime = now * 1_000;
+    const mockedNow = mock.method(Date, 'now', () => scheduledTime);
+    try {
+      await worker.scheduled(
+        { cron, scheduledTime, noRetry() {} },
+        { ...env, TELEGRAM_BOT_TOKEN: undefined },
+      );
+    } finally {
+      mockedNow.mock.restore();
+    }
+  }
+
   await db.insert(telegramUpdates).values({ updateId: 1, processedAt: 1 });
   await db.insert(agentRuns).values({
     id: 'expired',
@@ -44,14 +59,55 @@ export async function checkAgentWorker(
     dueAt: 1,
     expiresAt: 2,
   });
+  const link = { userId: 1, telegramUserId: '101', createdAt: expiresAt - 300 };
+  await db.insert(telegramLinks).values(link);
+  const tickets = (['picking', 'disclosing', 'confirmed'] as const).flatMap(
+    (status, index) =>
+      [expiresAt, expiresAt + 1].map((expiry, offset) => ({
+        id: `${status}-${offset}`,
+        userId: link.userId,
+        telegramUserId: link.telegramUserId,
+        linkCreatedAt: link.createdAt,
+        originalMessageId: index * 2 + offset + 1,
+        originalMessageDate: link.createdAt,
+        questionFingerprint: '0'.repeat(64),
+        disclosureVersion: 'fixture',
+        offeredHabitIds: status === 'picking' ? [10] : [],
+        habitId: status === 'picking' ? null : 10,
+        status,
+        expiresAt: expiry,
+      })),
+  );
+  await db.insert(telegramCoachTickets).values(tickets);
+  const ticketIds = async () =>
+    (
+      await db
+        .select({ id: telegramCoachTickets.id })
+        .from(telegramCoachTickets)
+    )
+      .map(({ id }) => id)
+      .sort();
+  const allTicketIds = tickets.map(({ id }) => id).sort();
+
   await schedule('0 0 * * *');
   await schedule('30 * * * *');
   assert.equal((await db.select().from(agentRuns)).length, 1);
-  await schedule('*/15 * * * *');
+  assert.deepEqual(await ticketIds(), allTicketIds);
+  await schedule('*/15 * * * *', expiresAt - 1);
   assert.equal((await db.select().from(agentRuns)).length, 0);
+  assert.deepEqual(await ticketIds(), allTicketIds);
   assert.equal((await db.select().from(telegramUpdates)).length, 1);
   await schedule('17 3 * * *');
   assert.equal((await db.select().from(telegramUpdates)).length, 0);
+  assert.deepEqual(await ticketIds(), allTicketIds);
+  await schedule('*/15 * * * *');
+  assert.deepEqual(
+    await ticketIds(),
+    tickets
+      .filter((ticket) => ticket.expiresAt > expiresAt)
+      .map(({ id }) => id)
+      .sort(),
+  );
 
   const owner = createAgentRunStore(db, 1);
   const key = 'worker-cancellation';

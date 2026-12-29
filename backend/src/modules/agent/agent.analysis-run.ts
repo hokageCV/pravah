@@ -1,3 +1,4 @@
+import type { SQL } from 'drizzle-orm';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import type { AgentConfig } from './agent.config';
 import type { HabitFacts } from './agent.context';
@@ -94,6 +95,7 @@ export async function openAnalysisRun({
   binding,
   canUse,
   onRun,
+  createGuard,
 }: {
   store: Store;
   deadline: Deadline;
@@ -102,12 +104,14 @@ export async function openAnalysisRun({
   binding: string;
   canUse: () => boolean;
   onRun?: (id: string) => void;
+  createGuard?: SQL;
 }): Promise<ActiveAnalysisRun | AnalysisRunOutcome> {
   const opened = await deadline.wait(() =>
     store.open({
       requestKey,
       inputFingerprint,
       checkpoint: initialAgentLoopCheckpoint(binding),
+      createGuard,
     }),
   );
   switch (opened.status) {

@@ -1,3 +1,4 @@
+import type { SQL } from 'drizzle-orm';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { createDb } from '@/db';
 import type { EnvType } from '@/env';
@@ -131,6 +132,7 @@ export function createHabitAnalysis({
     onRun,
     trace,
     authorizeModel,
+    createGuard,
   }: {
     env: EnvType;
     user: AnalysisUser;
@@ -140,6 +142,7 @@ export function createHabitAnalysis({
     onRun?: (id: string) => void;
     trace?: AgentTrace;
     authorizeModel?: () => Promise<boolean>;
+    createGuard?: SQL;
   }): Promise<AnalysisRunOutcome> => {
     const userId = user.id;
     const canUse = () => canUseAgent(env, user);
@@ -197,6 +200,7 @@ export function createHabitAnalysis({
           binding,
           canUse,
           onRun,
+          createGuard,
         });
         if (opened.kind !== 'active') {
           telemetry.outcome = `run_${opened.kind === 'pending' ? HttpStatusCodes.ACCEPTED : opened.status}`;

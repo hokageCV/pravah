@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte, or, type SQL, sql } from 'drizzle-orm';
 import { SERVICE_UNAVAILABLE } from 'stoker/http-status-codes';
 import { z } from 'zod';
 import type { createDb } from '@/db';
@@ -20,6 +20,9 @@ const checkpointVersion = 1;
 export const agentRequestKeySchema = z
   .string()
   .regex(/^[A-Za-z0-9._:-]{1,128}$/);
+export const webAgentRequestKeySchema = agentRequestKeySchema.refine(
+  (key) => !/^tc1:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(key),
+);
 
 const checkpointSchema = z.strictObject({
   version: z.literal(checkpointVersion),
@@ -71,10 +74,12 @@ export function createAgentRunStore(
     requestKey,
     inputFingerprint,
     checkpoint,
+    createGuard,
   }: {
     requestKey: string;
     inputFingerprint: string;
     checkpoint: AgentRunCheckpoint;
+    createGuard?: SQL;
   }) {
     // The caller supplies a fingerprint of the validated, canonical input.
     agentRequestKeySchema.parse(requestKey);
@@ -91,6 +96,7 @@ export function createAgentRunStore(
       SELECT ${id}, ${userId}, ${requestKey}, ${inputFingerprint}, 'queued',
         ${JSON.stringify(checkpointSchema.parse(checkpoint))}, ${time}, ${time} + ${agentRunRetentionMs}
       WHERE (SELECT COUNT(*) FROM ${agentRuns} WHERE user_id = ${userId}) < ${maxStoredRunsPerOwner}
+        AND (${createGuard ?? sql`1`})
       ON CONFLICT(user_id, request_key) DO NOTHING
     `);
 

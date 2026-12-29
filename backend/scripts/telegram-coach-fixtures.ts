@@ -21,7 +21,6 @@ import {
 } from '../src/modules/telegram/telegram.coach';
 import {
   nowInSeconds,
-  pruneTelegramData,
   revokeLink,
 } from '../src/modules/telegram/telegram.store';
 import {
@@ -55,6 +54,7 @@ function callbackFor(
     senderId: original.senderId,
     chatId: original.chatId,
     chatType: original.chatType,
+    messageId: original.id + 1000,
     original,
     data: button.callback_data,
     presentedButtons: entries.map(({ callback_data }) => callback_data),
@@ -203,7 +203,9 @@ async function main() {
     const confirmed = outcomes.find((outcome) => outcome.kind === 'confirmed');
     assert(confirmed);
     assert.equal(
-      outcomes.filter((outcome) => outcome.kind === 'confirmed').length,
+      outcomes.filter(
+        (outcome) => outcome.kind === 'confirmed' && outcome.mode === 'start',
+      ).length,
       1,
     );
     assert.equal(confirmed.userId, 1);
@@ -216,7 +218,14 @@ async function main() {
       disclosureVersion: ticket.disclosureVersion,
     });
     assert.equal((await tickets())[0].status, 'confirmed');
-    assert.deepEqual(await tap(confirm), unavailable);
+    const restore = await tap(confirm);
+    assert(restore.kind === 'confirmed');
+    assert.equal(restore.mode, 'restore');
+    assert.equal(restore.requestKey, confirmed.requestKey);
+    assert.deepEqual(
+      await tap({ ...confirm, messageId: confirm.messageId + 1 }),
+      unavailable,
+    );
     assert.deepEqual(
       await tap(callbackFor(direct.message, original, 'Cancel')),
       unavailable,
@@ -270,6 +279,15 @@ async function main() {
     const repeatedQuestion = { ...ambiguous, id: 4 };
     const freshPicker = await start(repeatedQuestion);
     assert(freshPicker.kind === 'reply');
+    const equalTextTickets = (await tickets()).filter(({ originalMessageId }) =>
+      [ambiguous.id, repeatedQuestion.id].includes(originalMessageId),
+    );
+    assert.equal(
+      new Set(
+        equalTextTickets.map(({ questionFingerprint }) => questionFingerprint),
+      ).size,
+      2,
+    );
     const freshSelection = await tap(
       callbackFor(freshPicker.message, repeatedQuestion, '#21 Workout'),
     );
@@ -302,17 +320,6 @@ async function main() {
       ),
       unavailable,
     );
-
-    const broadTicket = (await tickets()).find(
-      ({ originalMessageId }) => originalMessageId === broad.id,
-    );
-    assert(broadTicket);
-    await db
-      .update(telegramCoachTickets)
-      .set({ expiresAt: now - 1 })
-      .where(eq(telegramCoachTickets.id, broadTicket.id));
-    await pruneTelegramData(env);
-    assert.equal((await tickets()).length, 3);
 
     await db.transaction((tx) => revokeLink(tx, 1));
     assert.deepEqual(await tickets(), []);

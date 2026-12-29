@@ -1,6 +1,18 @@
-import { and, asc, eq, exists, gt, inArray } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { createDb, type DbTransaction } from '@/db';
 import {
+  agentRuns,
   habits,
   telegramCoachTickets,
   telegramLinks,
@@ -16,13 +28,17 @@ import type { TelegramMessage } from './telegram.bot';
 
 const ticketSeconds = 5 * 60;
 const pickerSize = 5;
-const disclosureVersion = `telegram-v1:${disclosure.version}`;
+const disclosureVersion = `telegram-v2:${disclosure.version}`;
+const legacyDisclosureVersion = `telegram-v1:${disclosure.version}`;
 const callbackPrefix = 'tc1';
+const coachCallbackPattern =
+  /^tc1:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}):([0-4xyrd])$/;
 const unavailable = { kind: 'unavailable' } as const;
 
 export type CoachActor = { senderId: number; chatId: number; chatType: string };
 type QuestionMessage = CoachActor & { id: number; date: number; text: string };
 type CoachCallback = CoachActor & {
+  messageId: number;
   data: string;
   presentedButtons: readonly string[];
   original?: QuestionMessage;
@@ -31,7 +47,14 @@ type CoachHabit = { id: number; name: string };
 type Ticket = typeof telegramCoachTickets.$inferSelect;
 type CoachTicket =
   | { id: string; status: 'picking' }
-  | { id: string; status: 'disclosing' | 'confirmed'; habitId: number };
+  | { id: string; status: 'disclosing'; habitId: number }
+  | {
+      id: string;
+      status: 'confirmed';
+      habitId: number;
+      messageId: number;
+      disclosureVersion: string;
+    };
 
 type QuestionOutcome =
   | { kind: 'ignored' }
@@ -47,15 +70,23 @@ export type ConfirmedTelegramCoach = {
   ticketId: string;
   userId: number;
   requestKey: string;
+  messageId: number;
+  mode: 'start' | 'restore' | 'retry';
   input: HabitAnalysisInput;
 };
 type CallbackOutcome =
   | typeof unavailable
   | { kind: 'edit'; message: TelegramMessage; ticket?: CoachTicket }
+  | { kind: 'busy' }
+  | { kind: 'deleted'; message: TelegramMessage }
   | ConfirmedTelegramCoach;
 
 export function isTelegramCoachCallback(data: string | undefined) {
   return data?.startsWith(`${callbackPrefix}:`) ?? false;
+}
+
+export function isTelegramCoachDeleteCallback(data: string) {
+  return coachCallbackPattern.exec(data)?.[2] === 'd';
 }
 
 function privateSender(actor: CoachActor) {
@@ -74,8 +105,7 @@ function coachOwnerId(env: EnvType, actor: CoachActor) {
     typeof ownerId !== 'string' ||
     !/^[1-9]\d*$/.test(ownerId) ||
     !Number.isSafeInteger(Number(ownerId)) ||
-    !privateSender(actor) ||
-    !agentConfig(env)
+    !privateSender(actor)
   )
     return;
   return Number(ownerId);
@@ -85,6 +115,7 @@ async function findCoachLink(
   tx: DbTransaction,
   env: EnvType,
   actor: CoachActor,
+  deleting = false,
 ) {
   const ownerId = coachOwnerId(env, actor);
   if (ownerId === undefined) return;
@@ -104,7 +135,8 @@ async function findCoachLink(
       ),
     )
     .get();
-  if (link && canUseAgent(env, link)) return link;
+  if (link && (deleting || (agentConfig(env) && canUseAgent(env, link))))
+    return link;
 }
 
 export async function getTelegramCoachTicketUser(
@@ -114,7 +146,7 @@ export async function getTelegramCoachTicketUser(
   now: number,
 ) {
   const ownerId = coachOwnerId(env, actor);
-  if (ownerId === undefined) return;
+  if (ownerId === undefined || !agentConfig(env)) return;
   const db = createDb(env);
   try {
     const activeHabit = (habitIds: number[]) =>
@@ -150,7 +182,15 @@ export async function getTelegramCoachTicketUser(
           eq(telegramLinks.telegramUserId, String(actor.senderId)),
           eq(telegramCoachTickets.id, expected.id),
           eq(telegramCoachTickets.status, expected.status),
-          eq(telegramCoachTickets.disclosureVersion, disclosureVersion),
+          expected.status === 'confirmed'
+            ? and(
+                eq(
+                  telegramCoachTickets.disclosureVersion,
+                  expected.disclosureVersion,
+                ),
+                eq(telegramCoachTickets.botMessageId, expected.messageId),
+              )
+            : eq(telegramCoachTickets.disclosureVersion, disclosureVersion),
           gt(telegramCoachTickets.expiresAt, now),
           expected.status === 'picking'
             ? undefined
@@ -220,12 +260,36 @@ function button(id: string, text: string, action: string) {
   return { text, callback_data: `${callbackPrefix}:${id}:${action}` };
 }
 
+export function telegramCoachControls(
+  id: string,
+  text: string,
+): TelegramMessage {
+  return {
+    text,
+    reply_markup: {
+      inline_keyboard: [[button(id, 'Retry', 'r'), button(id, 'Delete', 'd')]],
+    },
+  };
+}
+
+function questionFingerprint(id: string, originalText: string) {
+  return agentFingerprint(JSON.stringify([id, originalText]));
+}
+
+// Shared by edit acquisition and delete, using SQLite's clock in both cases.
+export const coachEditClock = sql<number>`CAST(unixepoch('subsec') * 1000 AS INTEGER)`;
+export const coachEditAvailable = or(
+  isNull(telegramCoachTickets.editLeaseUntil),
+  lte(telegramCoachTickets.editLeaseUntil, coachEditClock),
+);
+
 function disclosureMessage(id: string, habit: CoachHabit): TelegramMessage {
   return {
     text: [
       `Analyze one habit: ${habitLabel(habit)}?`,
       'Telegram receives and keeps your question and replies under its settings and policies.',
-      'Pravah reads your original message again when you confirm. It keeps a five-minute ticket with the linked account, original message ID, question fingerprint and selected habit. Pravah does not save the question text. The confirmed ticket, run progress and final response may be kept for up to 24 hours of retry access. An explicit retry may send the question to OpenAI again.',
+      'Pravah reads your original message again when you confirm. It stores the linked account, original message ID, question fingerprint and selected habit, not your question text. Unconfirmed ticket access expires after five minutes. After confirmation, retry access lasts up to 24 hours; Pravah may keep run progress and the final result during that time. Cleanup runs every 15 minutes, so stored data may remain after access expires.',
+      'An explicit retry may send your question to OpenAI again. Delete removes the stored Pravah run and ticket; the original Telegram message stays in your chat.',
       `If you confirm, ${disclosure.provider} receives:\n${disclosure.sends.map((line) => `• ${line}`).join('\n')}`,
       disclosure.excludes,
       disclosure.processing,
@@ -297,7 +361,7 @@ export async function startTelegramCoachQuestion(
       linkCreatedAt: link.createdAt,
       originalMessageId: original.id,
       originalMessageDate: original.date,
-      questionFingerprint: await agentFingerprint(original.text),
+      questionFingerprint: await questionFingerprint(id, original.text),
       disclosureVersion,
       offeredHabitIds: offered.map((habit) => habit.id),
       habitId: selected?.id,
@@ -343,22 +407,16 @@ export async function handleTelegramCoachCallback(
   now: number,
 ): Promise<CallbackOutcome> {
   const { original } = callback;
-  const parsed =
-    /^tc1:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}):([0-4xy])$/.exec(
-      callback.data,
-    );
+  const parsed = coachCallbackPattern.exec(callback.data);
   if (
     !parsed ||
     // Use the current bot message's reply_markup from the verified update.
-    !callback.presentedButtons.includes(callback.data) ||
-    !original ||
-    !privateSender(original) ||
-    original.senderId !== callback.senderId
+    !callback.presentedButtons.includes(callback.data)
   )
     return unavailable;
 
   const [, id, action] = parsed;
-  const link = await findCoachLink(tx, env, callback);
+  const link = await findCoachLink(tx, env, callback, action === 'd');
   if (!link) return unavailable;
   const ticket = await tx
     .select()
@@ -369,21 +427,106 @@ export async function handleTelegramCoachCallback(
         eq(telegramCoachTickets.userId, link.userId),
         eq(telegramCoachTickets.telegramUserId, link.telegramUserId),
         eq(telegramCoachTickets.linkCreatedAt, link.createdAt),
-        eq(telegramCoachTickets.originalMessageId, original.id),
-        eq(telegramCoachTickets.originalMessageDate, original.date),
-        eq(telegramCoachTickets.disclosureVersion, disclosureVersion),
         gt(telegramCoachTickets.expiresAt, now),
       ),
     )
     .get();
+  if (!ticket || ticket.status === 'cancelled') return unavailable;
+  // Old confirmed tickets may recover their stored result or be deleted,
+  // but cannot send more data under the previous disclosure.
+  const legacy =
+    ticket.status === 'confirmed' &&
+    ticket.disclosureVersion === legacyDisclosureVersion;
+  if (ticket.disclosureVersion !== disclosureVersion && !legacy)
+    return unavailable;
+  const requestKey = `${callbackPrefix}:${id}`;
+  // Delete uses the confirmed bot reply as its binding even if the
+  // user's original question was edited or removed.
+  if (action === 'd') {
+    if (
+      ticket.status !== 'confirmed' ||
+      ticket.botMessageId !== callback.messageId
+    )
+      return unavailable;
+    const [deleted] = await tx
+      .delete(telegramCoachTickets)
+      .where(and(eq(telegramCoachTickets.id, id), coachEditAvailable))
+      .returning({ id: telegramCoachTickets.id });
+    if (!deleted) return { kind: 'busy' };
+    await tx
+      .delete(agentRuns)
+      .where(
+        and(
+          eq(agentRuns.userId, ticket.userId),
+          eq(agentRuns.requestKey, requestKey),
+        ),
+      );
+    return {
+      kind: 'deleted',
+      message: {
+        text: 'Analysis deleted from Pravah. This does not delete your original Telegram question.',
+      },
+    };
+  }
+
   if (
-    !ticket ||
-    ticket.status === 'confirmed' ||
-    ticket.status === 'cancelled' ||
-    ticket.questionFingerprint !== (await agentFingerprint(original.text))
+    !original ||
+    !privateSender(original) ||
+    original.senderId !== callback.senderId ||
+    original.id !== ticket.originalMessageId ||
+    original.date !== ticket.originalMessageDate
   )
     return unavailable;
+  const fingerprint = legacy
+    ? await agentFingerprint(original.text)
+    : await questionFingerprint(id, original.text);
+  if (ticket.questionFingerprint !== fingerprint) return unavailable;
 
+  if (ticket.status === 'confirmed') {
+    if (
+      ticket.botMessageId !== callback.messageId &&
+      ticket.botMessageId !== null
+    )
+      return unavailable;
+    if (action !== 'y' && action !== 'r') return unavailable;
+    if (ticket.botMessageId === null) {
+      if (action !== 'y') return unavailable;
+      const [bound] = await tx
+        .update(telegramCoachTickets)
+        .set({ botMessageId: callback.messageId })
+        .where(
+          and(
+            eq(telegramCoachTickets.id, id),
+            isNull(telegramCoachTickets.botMessageId),
+          ),
+        )
+        .returning({ id: telegramCoachTickets.id });
+      if (!bound) return unavailable;
+    }
+    const question = parseQuestion(original.text, env.TELEGRAM_BOT_USERNAME);
+    if (
+      ticket.habitId === null ||
+      question === undefined ||
+      !validQuestion(question)
+    )
+      return unavailable;
+    return {
+      kind: 'confirmed',
+      mode: action === 'r' && !legacy ? 'retry' : 'restore',
+      ticketId: id,
+      userId: ticket.userId,
+      requestKey,
+      messageId: callback.messageId,
+      input: {
+        habitId: ticket.habitId,
+        question,
+        consent: true,
+        disclosureVersion: ticket.disclosureVersion,
+      },
+    };
+  }
+
+  if (action === 'r') return unavailable;
   if (action === 'x') {
     const cancelled = await transitionTicket(tx, ticket, now, {
       status: 'cancelled',
@@ -430,15 +573,18 @@ export async function handleTelegramCoachCallback(
   if (question === undefined || !validQuestion(question)) return unavailable;
   const confirmed = await transitionTicket(tx, ticket, now, {
     status: 'confirmed',
+    botMessageId: callback.messageId,
     expiresAt: now + agentRunRetentionMs / 1000,
   });
   if (!confirmed) return unavailable;
   return {
     kind: 'confirmed',
+    mode: 'start',
     ticketId: id,
     userId: ticket.userId,
     // The confirmed row preserves the stable run key for explicit retry/delete.
-    requestKey: `${callbackPrefix}:${id}`,
+    requestKey,
+    messageId: callback.messageId,
     input: { habitId, question, consent: true, disclosureVersion },
   };
 }
@@ -449,7 +595,7 @@ async function transitionTicket(
   now: number,
   changes: Pick<
     Partial<Ticket>,
-    'status' | 'habitId' | 'offeredHabitIds' | 'expiresAt'
+    'status' | 'habitId' | 'offeredHabitIds' | 'expiresAt' | 'botMessageId'
   >,
 ) {
   const [updated] = await tx

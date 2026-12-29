@@ -19,11 +19,14 @@ import {
   disclosure,
   findHabitMatches,
 } from './agent.controllers';
-import { agentRequestKeySchema, createAgentRunStore } from './agent.run-store';
+import {
+  createAgentRunStore,
+  webAgentRequestKeySchema,
+} from './agent.run-store';
 
 function manageAnalysis(action: 'cancel' | 'remove') {
   return async (c: Context<AppBindings>) => {
-    const key = agentRequestKeySchema.safeParse(
+    const key = webAgentRequestKeySchema.safeParse(
       c.req.header('Idempotency-Key'),
     );
     if (!key.success)

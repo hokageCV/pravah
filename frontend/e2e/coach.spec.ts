@@ -136,10 +136,10 @@ test('one saved run survives a lost response and is deleted by its owner', async
     await expect(retry).toBeVisible();
     expect(submissions).toHaveLength(1);
     await retry.click();
-    await expectPrivate(
-      page.getByText(/At least one window has partial history/),
+    const summary = page.getByText(
+      'This habit is too new to compare two full weeks.',
     );
-    await expect(page.getByText(/Facts only/i)).toBeVisible();
+    await expectPrivate(summary);
     await expectPrivate(
       page.getByText('Were there days you did this habit but did not log it?'),
     );
@@ -162,9 +162,7 @@ test('one saved run survives a lost response and is deleted by its owner', async
     );
     await page.getByRole('button', { name: 'Delete analysis' }).click();
     expect((await deleted).status()).toBe(204);
-    await expect(
-      page.getByText(/At least one window has partial history/),
-    ).toHaveCount(0);
+    await expect(summary).toHaveCount(0);
     expect(await coachCounts(user.email)).toEqual(empty);
     await page.getByRole('button', { name: 'New analysis' }).click();
     const consent = page.getByRole('checkbox', { name: /I agree/ });
@@ -173,7 +171,7 @@ test('one saved run survives a lost response and is deleted by its owner', async
     await expect(analyze).toBeDisabled();
     await consent.check();
     await analyze.click();
-    await expect(page.getByText(/Facts only/i)).toBeVisible();
+    await expect(summary).toBeVisible();
     expect(submissions).toHaveLength(3);
     expect(submissions[2].key).not.toEqual(submissions[0].key);
     expect(submissions[2].run).not.toEqual(submissions[0].run);
@@ -215,17 +213,22 @@ test('mobile: pending analysis respects Retry-After and shows a grounded answer'
       return route.fulfill({ json: modelAnswer });
     });
     await submit(page);
-    await expectPrivate(page.getByText(modelAnswer.observation.text));
+    await expectPrivate(
+      page.getByText(
+        'You logged this habit on 3 days in the last week, compared with 6 days the week before.',
+      ),
+    );
     expect(calls).toHaveLength(2);
     expect(calls[1].time - calls[0].time).toBeGreaterThanOrEqual(1950);
     expect(calls[1].key).toEqual(calls[0].key);
     expect(calls[1].body).toEqual(calls[0].body);
-    await expectPrivate(page.getByText(modelAnswer.limitation));
     await expectPrivate(page.getByText(modelAnswer.clarification));
-    await expect(page.getByText(/Model-assisted/i)).toBeVisible();
-    await expect(
-      page.getByRole('region', { name: 'Review a habit with the coach' }),
-    ).toContainText('UTC');
+    const panel = page.getByRole('region', {
+      name: 'Review a habit with the coach',
+    });
+    await expect(panel).not.toContainText(
+      /UTC|Level [ABC]:|Model-assisted|Evidence limits|Clarification:/,
+    );
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

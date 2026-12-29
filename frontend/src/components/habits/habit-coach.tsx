@@ -116,10 +116,11 @@ export function HabitCoach({ habit }: { habit: Habit }) {
             </p>
           ))
         )}
-        <p className='mt-4 text-xs text-c-text-muted'>
-          Leaving this page or starting a new analysis clears the controls to
-          retry or delete this run.
-        </p>
+        {analysis.canDelete && (
+          <p className='mt-3 text-xs text-c-text-muted'>
+            You can delete this analysis until you leave or start a new one.
+          </p>
+        )}
       </section>
     </div>
   );

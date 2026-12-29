@@ -1,8 +1,5 @@
-import type { Context } from 'hono';
-import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
-import type { AppBindings } from '@/lib/types';
-import { type AgentConfig, canUseAgent } from './agent.config';
+import type { AgentConfig } from './agent.config';
 import type { HabitFacts } from './agent.context';
 import { runDeadline } from './agent.deadline';
 import { agentFingerprint } from './agent.fingerprint';
@@ -25,25 +22,29 @@ type Progress = Parameters<Store['commit']>[1];
 type Deadline = ReturnType<typeof runDeadline>;
 
 export type ActiveAnalysisRun = {
+  kind: 'active';
   persistence: NonNullable<Parameters<typeof runAgentLoop>[0]['persistence']>;
   finish: (
     result: AgentRunResult,
     steps: readonly AgentStep[],
-  ) => Promise<Response>;
+  ) => Promise<AnalysisRunOutcome>;
   interrupt: (
     result: AgentRunResult,
     steps: readonly AgentStep[],
-  ) => Promise<Response>;
+  ) => Promise<AnalysisRunOutcome>;
 };
+
+export type AnalysisRunOutcome =
+  ({ kind: 'result' } & AgentRunResult) | { kind: 'pending'; dueAt: number };
 
 const unavailable = { error: 'Habit analysis is unavailable' };
 const expired = { error: 'Habit analysis run expired' };
 
-export function replyAnalysisResult(
-  c: Context<AppBindings>,
-  result: AgentRunResult,
-) {
-  return c.json(result.body, result.status as ContentfulStatusCode);
+export function analysisResult(
+  status: AgentRunResult['status'],
+  body: AgentRunResult['body'],
+): AnalysisRunOutcome {
+  return { kind: 'result', status, body };
 }
 
 export function analysisBinding(facts: HabitFacts, config: AgentConfig) {
@@ -64,41 +65,44 @@ export function analysisBinding(facts: HabitFacts, config: AgentConfig) {
   );
 }
 
-function pendingResponse(c: Context<AppBindings>, dueAt: number) {
-  c.header(
-    'Retry-After',
-    String(Math.max(1, Math.ceil((dueAt - Date.now()) / 1000))),
-  );
-  return c.json({ status: 'pending' }, HttpStatusCodes.ACCEPTED);
-}
-
-function replyForRun(c: Context<AppBindings>, run: AgentRun) {
-  if (!canUseAgent(c.env, c.get('currentUser')))
-    return c.json(unavailable, HttpStatusCodes.SERVICE_UNAVAILABLE);
+function outcomeForRun(
+  run: AgentRun,
+  canUse: () => boolean,
+): AnalysisRunOutcome {
+  if (!canUse())
+    return analysisResult(HttpStatusCodes.SERVICE_UNAVAILABLE, unavailable);
   if (run.status === 'completed' || run.status === 'failed') {
     return run.result
-      ? replyAnalysisResult(c, run.result)
-      : c.json(unavailable, HttpStatusCodes.SERVICE_UNAVAILABLE);
+      ? analysisResult(run.result.status, run.result.body)
+      : analysisResult(HttpStatusCodes.SERVICE_UNAVAILABLE, unavailable);
   }
   if (run.status === 'cancelled')
-    return c.json(
-      { error: 'Habit analysis was cancelled' },
-      HttpStatusCodes.CONFLICT,
-    );
-  return pendingResponse(
-    c,
-    Math.min(run.leaseUntil ?? run.dueAt, run.expiresAt),
-  );
+    return analysisResult(HttpStatusCodes.CONFLICT, {
+      error: 'Habit analysis was cancelled',
+    });
+  return {
+    kind: 'pending',
+    dueAt: Math.min(run.leaseUntil ?? run.dueAt, run.expiresAt),
+  };
 }
 
-export async function openAnalysisRun(
-  c: Context<AppBindings>,
-  store: Store,
-  deadline: Deadline,
-  requestKey: string,
-  inputFingerprint: string,
-  binding: string,
-): Promise<ActiveAnalysisRun | Response> {
+export async function openAnalysisRun({
+  store,
+  deadline,
+  requestKey,
+  inputFingerprint,
+  binding,
+  canUse,
+  onRun,
+}: {
+  store: Store;
+  deadline: Deadline;
+  requestKey: string;
+  inputFingerprint: string;
+  binding: string;
+  canUse: () => boolean;
+  onRun?: (id: string) => void;
+}): Promise<ActiveAnalysisRun | AnalysisRunOutcome> {
   const opened = await deadline.wait(() =>
     store.open({
       requestKey,
@@ -108,32 +112,31 @@ export async function openAnalysisRun(
   );
   switch (opened.status) {
     case 'capacity':
-      return c.json(
-        { error: 'Too many stored habit analysis runs' },
-        HttpStatusCodes.TOO_MANY_REQUESTS,
-      );
+      return analysisResult(HttpStatusCodes.TOO_MANY_REQUESTS, {
+        error: 'Too many stored habit analysis runs',
+      });
     case 'conflict':
-      return c.json(
-        { error: 'Idempotency-Key was already used with different input' },
-        HttpStatusCodes.CONFLICT,
-      );
+      return analysisResult(HttpStatusCodes.CONFLICT, {
+        error: 'Idempotency-Key was already used with different input',
+      });
     case 'expired':
-      return c.json(expired, HttpStatusCodes.GONE);
+      return analysisResult(HttpStatusCodes.GONE, expired);
   }
 
   const { id, status } = opened.run;
-  c.header('X-Agent-Run-Id', id);
+  // Expose the run ID even when claiming or finalizing it fails.
+  onRun?.(id);
   if (status !== 'running' && status !== 'queued')
-    return replyForRun(c, opened.run);
+    return outcomeForRun(opened.run, canUse);
 
   const claim = await deadline.wait(() => store.claim(id));
-  if (claim.status === 'failed') return replyForRun(c, claim.run);
+  if (claim.status === 'failed') return outcomeForRun(claim.run, canUse);
   if (claim.status === 'unavailable') {
     // Another request may have committed the result after open().
     const latest = await deadline.wait(() => store.get(id));
     return latest.status === 'found'
-      ? replyForRun(c, latest.run)
-      : c.json(expired, HttpStatusCodes.GONE);
+      ? outcomeForRun(latest.run, canUse)
+      : analysisResult(HttpStatusCodes.GONE, expired);
   }
 
   let lease = claim.run;
@@ -155,7 +158,7 @@ export async function openAnalysisRun(
         steps.slice(savedSteps),
       ),
     );
-    return replyAnalysisResult(c, result);
+    return analysisResult(result.status, result.body);
   }
 
   const { checkpoint } = lease;
@@ -173,6 +176,7 @@ export async function openAnalysisRun(
     );
 
   return {
+    kind: 'active',
     finish,
     persistence: {
       checkpoint,
@@ -191,12 +195,12 @@ export async function openAnalysisRun(
       if (
         durable.remaining.modelCalls === 0 ||
         lease.attempts >= maxAgentRunAttempts ||
-        !canUseAgent(c.env, c.get('currentUser'))
+        !canUse()
       ) {
         await cleanup.wait(() =>
           write({ status: 'failed', result }, steps.slice(savedSteps)),
         );
-        return replyAnalysisResult(c, result);
+        return analysisResult(result.status, result.body);
       }
       const dueAt = Math.min(
         lease.expiresAt,
@@ -208,7 +212,7 @@ export async function openAnalysisRun(
           steps.slice(savedSteps),
         ),
       );
-      return pendingResponse(c, dueAt);
+      return { kind: 'pending', dueAt };
     },
   };
 }

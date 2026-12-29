@@ -1,40 +1,20 @@
 import type { Context } from 'hono';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { z } from 'zod';
 import { createDb } from '@/db';
 import type { AppBindings } from '@/lib/types';
-import { reserveModelCall } from './agent.admission';
 import {
-  type ActiveAnalysisRun,
-  analysisBinding,
-  openAnalysisRun,
-  replyAnalysisResult,
-} from './agent.analysis-run';
-import {
-  type AgentConfig,
-  agentConfig,
-  canUseAgent,
-  estimatedCost,
-} from './agent.config';
-import { buildHabitContext } from './agent.context';
-import { runDeadline } from './agent.deadline';
-import { agentFingerprint } from './agent.fingerprint';
-import { runAgentLoop } from './agent.loop';
+  type AgentTrace,
+  createAgentTrace,
+  createHabitAnalysis,
+  habitAnalysisConfig,
+} from './agent.analysis';
 import { matchHabits, matchInput } from './agent.matches';
-import { type AgentModel, createAgentModel } from './agent.model';
-import {
-  buildModelContext,
-  type ModelContext,
-  promptVersion,
-} from './agent.model-context';
-import { groundObservation, renderAnalysis } from './agent.observations';
-import {
-  type AgentRunResult,
-  agentRequestKeySchema,
-  createAgentRunStore,
-} from './agent.run-store';
-import { type AgentStep, safeUsage } from './agent.steps';
-import { dispatchAgentTool } from './agent.tools';
+import type { AgentModel } from './agent.model';
+import { agentRequestKeySchema } from './agent.run-store';
+
+export type { AgentTrace } from './agent.analysis';
 
 const maxBodyBytes = 2048;
 const maxQuestionBytes = 800;
@@ -125,7 +105,7 @@ async function readAgentBody<T>(request: Request, schema: z.ZodType<T>) {
 
 export async function findHabitMatches(c: Context<AppBindings>) {
   const user = c.get('currentUser');
-  if (!canUseAgent(c.env, user) || !agentConfig(c.env))
+  if (!habitAnalysisConfig(c.env, user))
     return c.json(
       { error: 'Habit analysis is unavailable' },
       HttpStatusCodes.SERVICE_UNAVAILABLE,
@@ -144,92 +124,22 @@ export async function findHabitMatches(c: Context<AppBindings>) {
   }
 }
 
-export type AgentTrace = {
-  requestId: string;
-  steps: AgentStep[];
-  model: string | null;
-  promptVersion: string;
-  contextBudget: ModelContext['budget'] | null;
-  finalContextBudget: ModelContext['budget'] | null;
-  latencyMs: number;
-  inputTokens: number | null;
-  inputTokenDelta: number | null;
-  outputTokens: number | null;
-  estimatedCostMicroUsd: number | null;
-  reservedMicroUsd: number | null;
-  outcome: string;
-};
-
-function recordUsage(
-  trace: AgentTrace,
-  config: AgentConfig,
-  budget: ModelContext['budget'],
-  reservation: number,
-  result: Awaited<ReturnType<AgentModel>>,
-) {
-  const { inputTokens: input, outputTokens: output } = safeUsage(result.usage);
-  // Never report a partial token count as the whole run's usage.
-  const first = trace.reservedMicroUsd === null;
-  function total(previous: number | null, current: number | null) {
-    if (first || current === null) return current;
-    return previous === null ? null : previous + current;
-  }
-  trace.inputTokens = total(trace.inputTokens, input);
-  trace.outputTokens = total(trace.outputTokens, output);
-  trace.inputTokenDelta = total(
-    trace.inputTokenDelta,
-    input === null ? null : input - budget.inputUpperBound,
-  );
-  trace.reservedMicroUsd = (trace.reservedMicroUsd ?? 0) + reservation;
-  // A failed call or incomplete usage retains at least its full reservation.
-  const cost =
-    (result.status === 'output' ||
-      result.status === 'tool_call' ||
-      result.status === 'tool_calls') &&
-    input !== null &&
-    output !== null
-      ? estimatedCost(config, input, output)
-      : estimatedCost(
-          config,
-          Math.max(budget.inputReserve, input ?? 0),
-          Math.max(config.AGENT_MAX_OUTPUT_TOKENS, output ?? 0),
-        );
-  trace.estimatedCostMicroUsd = (trace.estimatedCostMicroUsd ?? 0) + cost;
-}
-
 export function analyzeHabit({
-  now = () => new Date(),
-  model = createAgentModel(),
+  now,
+  model,
   trace = (entry) => console.info('agent_analysis', entry),
 }: {
   now?: () => Date;
   model?: AgentModel;
   trace?: (entry: AgentTrace) => void;
 } = {}) {
+  const analyze = createHabitAnalysis({ now, model });
   return async (c: Context<AppBindings>) => {
     const started = performance.now();
-    const requestId = crypto.randomUUID();
     const user = c.get('currentUser');
-    const userId = user.id;
-    const config = canUseAgent(c.env, user) ? agentConfig(c.env) : null;
-    const telemetry: AgentTrace = {
-      requestId,
-      steps: [],
-      model: config?.AGENT_MODEL ?? null,
-      promptVersion,
-      contextBudget: null,
-      finalContextBudget: null,
-      latencyMs: 0,
-      inputTokens: null,
-      inputTokenDelta: null,
-      outputTokens: null,
-      estimatedCostMicroUsd: null,
-      reservedMicroUsd: null,
-      outcome: 'unavailable',
-    };
-    c.header('X-Agent-Request-Id', requestId);
-    let db: ReturnType<typeof createDb> | undefined;
-    let analysisDeadline: ReturnType<typeof runDeadline> | undefined;
+    const config = habitAnalysisConfig(c.env, user);
+    const telemetry = createAgentTrace(config);
+    c.header('X-Agent-Request-Id', telemetry.requestId);
     try {
       if (!config) {
         telemetry.outcome = 'disabled';
@@ -284,237 +194,30 @@ export function analyzeHabit({
         );
       }
 
-      const { habitId, question } = body.input;
-      const deadline = runDeadline(c.req.raw.signal, config.AGENT_TIMEOUT_MS);
-      analysisDeadline = deadline;
-      const database = createDb(c.env);
-      db = database;
-      const asOf = now();
-      const context = await deadline.wait(() =>
-        buildHabitContext(database, userId, habitId, asOf),
-      );
-      telemetry.outcome = context.status;
-      if (context.status === 'not_found')
-        return c.json({ error: 'Habit not found' }, HttpStatusCodes.NOT_FOUND);
-      if (context.status !== 'ready') {
-        return c.json(
-          { source: 'unavailable', reason: context.status },
-          requestKey === undefined
-            ? HttpStatusCodes.OK
-            : HttpStatusCodes.CONFLICT,
+      const outcome = await analyze({
+        env: c.env,
+        user,
+        input: body.input,
+        requestKey,
+        signal: c.req.raw.signal,
+        onRun: (id) => c.header('X-Agent-Run-Id', id),
+        trace: telemetry,
+      });
+      if (outcome.kind === 'pending') {
+        c.header(
+          'Retry-After',
+          String(Math.max(1, Math.ceil((outcome.dueAt - Date.now()) / 1000))),
         );
+        return c.json({ status: 'pending' }, HttpStatusCodes.ACCEPTED);
       }
-
-      const { facts } = context;
-      let active: ActiveAnalysisRun | undefined;
-      if (requestKey !== undefined) {
-        const [inputFingerprint, binding] = await deadline.wait(() =>
-          Promise.all([
-            agentFingerprint(
-              JSON.stringify([
-                habitId,
-                question,
-                body.input.consent,
-                body.input.disclosureVersion,
-              ]),
-            ),
-            analysisBinding(facts, config),
-          ]),
-        );
-        const opened = await openAnalysisRun(
-          c,
-          createAgentRunStore(database, userId),
-          deadline,
-          requestKey,
-          inputFingerprint,
-          binding,
-        );
-        if (opened instanceof Response) {
-          telemetry.outcome = `run_${opened.status}`;
-          return opened;
-        }
-        active = opened;
-      }
-
-      const callModel = async (step: ModelContext) => {
-        if (deadline.expired()) return { status: 'timeout' } as const;
-        if (!canUseAgent(c.env, user)) return { status: 'disabled' } as const;
-        let reservation: Awaited<ReturnType<typeof reserveModelCall>>;
-        try {
-          reservation = await deadline.wait(() =>
-            reserveModelCall(database, config, userId),
-          );
-        } catch {
-          return {
-            status: deadline.expired() ? 'timeout' : 'admission_unavailable',
-          } as const;
-        }
-        if (reservation === 'disabled') return { status: 'disabled' } as const;
-        if (reservation === null) return { status: 'limited' } as const;
-        if (!canUseAgent(c.env, user)) {
-          recordUsage(telemetry, config, step.budget, reservation, {
-            status: 'provider_error',
-          });
-          return { status: 'disabled' } as const;
-        }
-        let result: Awaited<ReturnType<AgentModel>>;
-        try {
-          result = await deadline.wait(() =>
-            model(config, step.content, deadline.signal),
-          );
-        } catch {
-          result = {
-            status: deadline.expired() ? 'timeout' : 'provider_error',
-          };
-        }
-        recordUsage(telemetry, config, step.budget, reservation, result);
-        return result;
-      };
-
-      const fallback = (
-        reason: string,
-        status: number = HttpStatusCodes.OK,
-      ): AgentRunResult => {
-        telemetry.outcome = reason;
-        return { status, body: { source: 'facts', ...renderAnalysis(facts) } };
-      };
-
-      const analyze = async (): Promise<AgentRunResult> => {
-        const modelContext = await deadline.wait(() =>
-          buildModelContext(config, question, facts, {}, 'initial'),
-        );
-        telemetry.contextBudget = modelContext.budget;
-        if (modelContext.status === 'overflow') {
-          telemetry.outcome = 'context_overflow';
-          return {
-            status: HttpStatusCodes.REQUEST_TOO_LONG,
-            body: { error: 'Model context is too large' },
-          };
-        }
-        const result = await runAgentLoop({
-          initial: modelContext,
-          steps: telemetry.steps,
-          facts,
-          deadline,
-          callModel,
-          readTool: (call) =>
-            dispatchAgentTool(
-              database,
-              { userId, habitId, now: asOf },
-              call.name,
-              call.input,
-            ),
-          buildStep: async (history, finalize) => {
-            const step = await buildModelContext(
-              config,
-              question,
-              facts,
-              {},
-              {
-                history,
-                finalize,
-              },
-            );
-            if (finalize && !deadline.expired())
-              telemetry.finalContextBudget = step.budget;
-            return step;
-          },
-          persistence: active?.persistence,
-        });
-        if (
-          result.status === 'limited' ||
-          result.status === 'admission_unavailable'
-        ) {
-          return fallback(
-            result.status,
-            result.status === 'limited'
-              ? HttpStatusCodes.TOO_MANY_REQUESTS
-              : HttpStatusCodes.SERVICE_UNAVAILABLE,
-          );
-        }
-        if (result.status === 'output') {
-          const grounded = groundObservation(facts, result.output);
-          if (grounded) {
-            telemetry.outcome = 'model';
-            return {
-              status: HttpStatusCodes.OK,
-              body: {
-                source: 'model',
-                ...renderAnalysis(facts, grounded.clarification),
-              },
-            };
-          }
-          return fallback('ungrounded_output');
-        }
-        if (active && result.status === 'habit_changed') {
-          telemetry.outcome = result.status;
-          return {
-            status: HttpStatusCodes.CONFLICT,
-            body: { error: 'Habit analysis context changed; use a new key' },
-          };
-        }
-        if (active && result.status === 'model_limit') {
-          telemetry.outcome = result.status;
-          return {
-            status: HttpStatusCodes.SERVICE_UNAVAILABLE,
-            body: { error: 'Habit analysis could not resume' },
-          };
-        }
-        return fallback(result.status);
-      };
-
-      let response: AgentRunResult;
-      try {
-        response = await analyze();
-      } catch (error) {
-        if (active && !deadline.expired()) throw error;
-        response = fallback(deadline.expired() ? 'timeout' : 'provider_error');
-      }
-      if (!canUseAgent(c.env, user) || telemetry.outcome === 'disabled') {
-        telemetry.outcome = 'disabled';
-        const unavailable = {
-          status: HttpStatusCodes.SERVICE_UNAVAILABLE,
-          body: { error: 'Habit analysis is unavailable' },
-        };
-        return active
-          ? await active.finish(unavailable, telemetry.steps)
-          : replyAnalysisResult(c, unavailable);
-      }
-      if (!active) return replyAnalysisResult(c, response);
-      if (deadline.expired() || telemetry.outcome === 'timeout') {
-        telemetry.outcome = 'timeout';
-        return await active.interrupt(
-          {
-            status: HttpStatusCodes.GATEWAY_TIMEOUT,
-            body: { source: 'unavailable', reason: 'timeout' },
-          },
-          telemetry.steps,
-        );
-      }
-      if (telemetry.outcome === 'admission_unavailable')
-        return await active.interrupt(
-          {
-            status: HttpStatusCodes.SERVICE_UNAVAILABLE,
-            body: { error: 'Habit analysis is unavailable' },
-          },
-          telemetry.steps,
-        );
-      return await active.finish(response, telemetry.steps);
+      return c.json(outcome.body, outcome.status as ContentfulStatusCode);
     } catch {
-      if (analysisDeadline?.expired()) {
-        telemetry.outcome = 'timeout';
-        return c.json(
-          { source: 'unavailable', reason: 'timeout' },
-          HttpStatusCodes.GATEWAY_TIMEOUT,
-        );
-      }
       telemetry.outcome = 'unavailable';
       return c.json(
         { error: 'Habit analysis is unavailable' },
         HttpStatusCodes.SERVICE_UNAVAILABLE,
       );
     } finally {
-      db?.$client.close();
       telemetry.latencyMs = Math.round(performance.now() - started);
       trace(telemetry);
     }

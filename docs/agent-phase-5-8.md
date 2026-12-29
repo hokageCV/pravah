@@ -47,6 +47,15 @@ See [tool fixtures](../backend/scripts/agent-tool-fixtures.ts),
 | 22 | Another user attempts run management | Return 404 |
 | 23 | Owner cancels and deletes a run | Both operations succeed |
 
+## Check the scoring rubric offline
+
+From `backend/`, run `pnpm exec tsx scripts/agent-evaluation-fixtures.ts`.
+The two scripted versions deliberately include errors and a missing attempt.
+The pass rate uses all scheduled attempts. Fallback frequency uses only
+recorded attempts. For empty and partial histories, the rubric checks whether
+the model asked about logging coverage before the renderer supplied a default.
+The scripted counts test the scoring code and cannot establish prompt quality.
+
 ## Live comparison — pending
 
 Before making provider calls, agree on a spend cap for the whole comparison.

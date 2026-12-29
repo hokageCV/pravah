@@ -143,6 +143,20 @@ test('one saved run survives a lost response and is deleted by its owner', async
     await expectPrivate(
       page.getByText('Were there days you did this habit but did not log it?'),
     );
+    const yes = page.getByRole('button', { name: 'Yes', exact: true });
+    const no = page.getByRole('button', { name: 'No', exact: true });
+    await yes.click();
+    const missedLogs = page.getByText(
+      'Your logs undercount how often you did this habit.',
+    );
+    await expectPrivate(missedLogs);
+    await expect(yes).toHaveAttribute('aria-pressed', 'true');
+    await no.click();
+    const keptLogs = page.getByText(
+      'Your logs reflect how often you did this habit.',
+    );
+    await expect(keptLogs).toBeVisible();
+    await expect(yes).toHaveAttribute('aria-pressed', 'false');
     expect(submissions).toHaveLength(2);
     expect(submissions[0].key).toBeTruthy();
     expect(submissions[0].run).toBeTruthy();
@@ -172,6 +186,8 @@ test('one saved run survives a lost response and is deleted by its owner', async
     await consent.check();
     await analyze.click();
     await expect(summary).toBeVisible();
+    await expect(no).toHaveAttribute('aria-pressed', 'false');
+    await expect(keptLogs).toHaveCount(0);
     expect(submissions).toHaveLength(3);
     expect(submissions[2].key).not.toEqual(submissions[0].key);
     expect(submissions[2].run).not.toEqual(submissions[0].run);
@@ -180,7 +196,7 @@ test('one saved run survives a lost response and is deleted by its owner', async
   }
 });
 
-test('mobile: pending analysis respects Retry-After and shows a grounded answer', async ({
+test('mobile: pending analysis respects Retry-After and accepts a local follow-up', async ({
   browser,
   request,
 }) => {
@@ -222,7 +238,22 @@ test('mobile: pending analysis respects Retry-After and shows a grounded answer'
     expect(calls[1].time - calls[0].time).toBeGreaterThanOrEqual(1950);
     expect(calls[1].key).toEqual(calls[0].key);
     expect(calls[1].body).toEqual(calls[0].body);
-    await expectPrivate(page.getByText(modelAnswer.clarification));
+    const plan = page.getByRole('combobox', {
+      name: 'How many days did you plan to do this habit last week?',
+    });
+    await expectPrivate(plan);
+    await plan.selectOption('4');
+    const comparison = 'Last week, you logged 1 fewer day than planned.';
+    await expectPrivate(page.getByText(comparison));
+    await plan.selectOption('3');
+    await expect(
+      page.getByText('You logged as many days as you planned last week.'),
+    ).toBeVisible();
+    await plan.selectOption('0');
+    await expect(
+      page.getByText('Last week, you logged 3 more days than planned.'),
+    ).toBeVisible();
+    expect(calls).toHaveLength(2);
     const panel = page.getByRole('region', {
       name: 'Review a habit with the coach',
     });
@@ -237,7 +268,7 @@ test('mobile: pending analysis respects Retry-After and shows a grounded answer'
     const storage = await page.evaluate(() =>
       JSON.stringify([localStorage, sessionStorage, location.href]),
     );
-    for (const value of [workout, calls[0].key, modelAnswer.clarification])
+    for (const value of [workout, calls[0].key, comparison])
       expect(storage).not.toContain(value);
   } finally {
     await session.close();

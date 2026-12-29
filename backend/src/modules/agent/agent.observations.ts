@@ -61,7 +61,7 @@ export function renderAnalysis(
   };
   const sparse =
     code === 'partial_history' || prior.loggedDays + recent.loggedDays <= 1;
-  const question = clarification ? questions[clarification] : null;
+  const followUp = clarification ?? (sparse ? 'logging_coverage' : null);
 
   return {
     facts,
@@ -72,6 +72,7 @@ export function renderAnalysis(
     },
     limitation:
       'These are recorded dates and levels. They do not establish what happened on unlogged days, the quantities completed, or why the counts changed.',
-    clarification: question ?? (sparse ? questions.logging_coverage : null),
+    clarification: followUp ? questions[followUp] : null,
+    clarificationCode: followUp,
   };
 }

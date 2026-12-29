@@ -82,7 +82,13 @@ For each period also record:
   consent and check the analysis against source counts. Drop the response **after completion**,
   then retry and verify the same result without a new reservation. Confirm deletion works
   and private content stays out of analytics, session replay and error reports.
-  Only then manually approve a small group of opt-in participants.
+- **Telegram preflight:** Use synthetic data and a fake bot and provider first.
+  Verify that a group chat, an unlinked sender and an approved non-owner cannot
+  start analysis. Cancel a private question and verify no model reservation.
+  Replay a confirmation and check for one analysis. Unlink during analysis and
+  verify no result is delivered. Disable Telegram coaching and verify logging,
+  reminders and web analysis still work. Review results with the owner before
+  live testing. Group approval remains a separate decision after the trial.
 - **Stop:** On a count mismatch, access or privacy issue, unexpected reservations, or
   at the agreed end, stop retries and set `AGENT_ENABLED=false`; redeploy and verify
   unavailability. Keep pruning enabled. Cancel or delete runs as needed through the Phase 5

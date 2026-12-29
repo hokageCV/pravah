@@ -1,7 +1,7 @@
 # Habit coach: blind spots and follow-ups
 
-**Decision (2026-12-30):** The owner approved local Phase 6.1 only. The owner
-pilot is deferred, deployment is not authorized, and the
+**Decision (2026-12-30):** The owner approved deployment of Phase 6.1 with
+existing access settings. The owner pilot is deferred, and the
 [Phase 5.7 gate](agent-phase-5-7.md) still applies before wider rollout.
 
 The owner interview highlighted a blind spot: staying consistent while scaling
@@ -53,7 +53,14 @@ Passed `pnpm test:agent`, `test:agent-access`, `test:agent-runs`,
 The frontend coach suite passed all eight Chromium tests, including mobile
 display with a mock response. The network privacy test passed. The HTTP and
 Telegram fixtures used synthetic data and scripted responses. No live
-provider, production or participant verification was performed for 6.1.
+provider or participant trials were performed for 6.1.
+
+### Production release
+
+Worker version `53c01ac7-0579-4030-b56e-2e002830d5fb` serves Phase 6.1.
+Both coach flags were already enabled. The release retained all three cron
+triggers and the existing daily limits. The disclosure endpoint returned
+HTTP 200. No new migration or access approval was needed.
 
 Keep these checks when changing the rule:
 

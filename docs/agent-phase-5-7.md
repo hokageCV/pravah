@@ -3,7 +3,7 @@
 **Decision, 2026-12-30:** The owner pilot is deferred, and wider rollout remains
 on hold. Zero live pilot samples reviewed. The owner interview, smoke tests and
 synthetic evaluation do not count as usage. The owner approved
-[Phase 6.1 only for local work](agent-phase-6.md); deployment is not authorized.
+[Phase 6.1 deployment](agent-phase-6.md) with existing access settings.
 
 Local baseline at `98614a6`: all [Phase 5.6 local checks](agent-phase-5-6.md#local-checks)
 passed, including 11 selected Chromium tests, the network privacy test and

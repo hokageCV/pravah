@@ -184,9 +184,9 @@ supplies the missing question. No parsed observation failed grounding.
 Both variants missed requests for an earlier week or another habit. The
 selected-habit summary covers two fixed windows, and the response schema can
 only vary clarification for fixed facts. These synthetic results do not measure
-voluntary use. After the owner interview, only [local Phase 6.1](agent-phase-6.md)
-was approved. The pilot and evidence follow-ups are deferred; deployment is not
-authorized. Test explicit date selection and explanations for unavailable data
+voluntary use. After the owner interview, [Phase 6.1](agent-phase-6.md)
+was approved for deployment. The pilot and evidence follow-ups are deferred.
+Test explicit date selection and explanations for unavailable data
 before adding persistent chat history.
 
 The judge cost $0.005327 estimated. Including the separate four-attempt

@@ -183,7 +183,7 @@ export async function resetPassword(c: Context) {
     );
   }
 
-  if (!payload || payload.purpose !== 'password-reset' || !payload.userId) {
+  if (payload?.purpose !== 'password-reset' || !payload.userId) {
     return c.json(
       { error: 'Invalid or expired reset token' },
       HttpStatusCodes.UNAUTHORIZED,

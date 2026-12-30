@@ -9,7 +9,10 @@ export function parseConstraint(error: unknown): ConstraintError | null {
   if (typeof error !== 'object' || error === null || !('code' in error))
     return null;
 
-  let message = (error as any).message ?? '';
+  const message =
+    'message' in error && typeof error.message === 'string'
+      ? error.message
+      : '';
 
   if (message.includes('UNIQUE')) return { type: 'unique', message };
   if (message.includes('NOT NULL')) return { type: 'notnull', message };

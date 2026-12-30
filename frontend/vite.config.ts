@@ -96,6 +96,27 @@ export default defineConfig({
     TanStackRouterVite({ target: 'react', autoCodeSplitting: true }),
     react(),
     tailwindcss(),
+    {
+      name: 'health-headers',
+      apply: 'build',
+      generateBundle() {
+        const revision = process.env.COMMIT_REF?.trim();
+        const headers = [
+          '/up',
+          '  Cache-Control: no-store',
+          '  Content-Type: text/plain; charset=utf-8',
+        ];
+        if (revision && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(revision)) {
+          headers.push(`  X-Revision: ${revision}`);
+        }
+
+        this.emitFile({
+          type: 'asset',
+          fileName: '_headers',
+          source: `${headers.join('\n')}\n`,
+        });
+      },
+    },
     pwPlugin,
     sentryVitePlugin({
       org: 'chaitanyavaru',

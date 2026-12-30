@@ -9,9 +9,17 @@ import habitLogRoutes from './modules/habit_logs/habit_logs.routes';
 import habitRoutes from './modules/habits/habit.routes';
 import telegramRoutes from './modules/telegram/telegram.routes';
 
+declare const __GIT_REVISION__: string | undefined;
+
 const app = createApp();
 
-app.get('/', (c) => c.text('OK'));
+app.get('/', (c) => {
+  c.header('Cache-Control', 'no-store');
+  if (typeof __GIT_REVISION__ === 'string' && __GIT_REVISION__) {
+    c.header('X-Revision', __GIT_REVISION__);
+  }
+  return c.text('OK');
+});
 
 app
   .route('/auth', authRoutes)

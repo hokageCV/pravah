@@ -16,6 +16,19 @@
 - **Backend:** From `backend/`, run `pnpm run deploy` to deploy the Cloudflare Worker. Use `run` because `pnpm deploy` invokes a built-in pnpm command. Check the production settings in `wrangler.toml` first and verify the Worker version and cron triggers in the deploy output.
 - **Frontend:** Push to `main` (`git push origin main`) to trigger automatic deployment. For changes that depend on a new API, deploy the backend first. Verify the live app after the frontend build finishes.
 
+### Verify the deployed revision
+
+Record the full commit SHA (`git rev-parse HEAD`) before deploying each service. Deploy the Worker from a clean backend checkout: its revision identifies the commit and cannot account for uncommitted changes.
+
+After deployment, check the production origin of each service you released:
+
+```sh
+curl -sSI "$BACKEND_ORIGIN/"
+curl -sSI "$FRONTEND_ORIGIN/up"
+```
+
+Require HTTP 200 and an `X-Revision` header matching that service's expected full SHA. Header names are case-insensitive. Retry briefly while the rollout finishes. If the header stays missing or mismatched, report the deployment as unverified. The services can run different commits. Continue with the usual live checks once the revision matches.
+
 ## Backend configuration
 
 - `backend/wrangler.toml` configures the Worker: its entry point, compatibility flags, cron triggers, and non-secret runtime variables under `[vars]` (`[env.dev.vars]` for `pnpm dev`). This file is gitignored; `backend/wrangler.toml.example` is the tracked template. Updating the local file does not change a Git-triggered deployment.

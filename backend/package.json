@@ -3,7 +3,7 @@
   "scripts": {
     "dev": "wrangler dev --env dev",
     "reset-password": "node scripts/reset-password.mjs",
-    "deploy": "pnpm run test:coach-release && wrangler deploy --minify",
+    "deploy": "pnpm run test:coach-release && revision=$(git rev-parse --verify HEAD) && wrangler deploy --minify --define \"__GIT_REVISION__:\\\"$revision\\\"\"",
     "test:agent": "tsx scripts/agent-fixtures.ts",
     "eval:agent": "tsx scripts/agent-live-evaluation.ts",
     "test:agent-access": "tsx scripts/agent-access.ts",

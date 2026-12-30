@@ -98,6 +98,9 @@ Record redacted outcomes in the [pilot review](agent-phase-5-7.md).
 
 ## Offline release checks
 
+The [Phase 5.9 case study](agent-phase-5-9.md) shows how a lost web response
+and a failed Telegram edit exercise different parts of recovery.
+
 Run `pnpm run test:coach-release` from `backend/`. The pull request workflow
 runs the same checks before browser tests. `pnpm run deploy` stops before
 Wrangler on the first failure. Calling Wrangler directly bypasses this check.

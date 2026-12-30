@@ -15,7 +15,7 @@ export function DayCell({
   habitId,
   habitCreatedAt,
 }: DayCellProps) {
-  if (!dayObj || !dayObj.date)
+  if (!dayObj?.date)
     return <div className='aspect-square' aria-hidden='true' />;
   if (!habitCreatedAt) {
     console.warn('habitCreatedAt is undefined in DayCell', { habitId, index });

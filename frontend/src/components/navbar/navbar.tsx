@@ -21,6 +21,7 @@ export function Navbar() {
         <div className='flex items-center w-full'>
           <div className='flex-none lg:hidden mr-2'>
             <button
+              type='button'
               onClick={toggleDrawer}
               className='btn btn-ghost'
               aria-label='Open menu'
@@ -136,6 +137,7 @@ function NavLinks({ onItemClick }: { onItemClick?: () => void }) {
       </li>
       <li>
         <button
+          type='button'
           onClick={handleLogout}
           className='text-c-text hover:text-c-accent-hover transition-colors font-light text-lg text-left'
         >
@@ -158,7 +160,10 @@ function MobileDrawer({
       className={`fixed inset-0 z-50 transition-all duration-300 ${isOpen ? 'visible' : 'invisible'}`}
     >
       {/* Overlay */}
-      <div
+      <button
+        type='button'
+        tabIndex={-1}
+        aria-label='Close menu'
         className={`absolute inset-0 bg-black transition-opacity ${isOpen ? 'opacity-50' : 'opacity-0'}`}
         onClick={onClose}
       />
@@ -171,7 +176,12 @@ function MobileDrawer({
           <div className='text-c-accent text-xl font-bold select-none'>
             Pravah
           </div>
-          <button onClick={onClose} className='btn btn-ghost'>
+          <button
+            type='button'
+            onClick={onClose}
+            className='btn btn-ghost'
+            aria-label='Close menu'
+          >
             <CloseIcon />
           </button>
         </div>
@@ -189,6 +199,7 @@ function MobileDrawer({
 function HamburgerIcon() {
   return (
     <svg
+      aria-hidden='true'
       xmlns='http://www.w3.org/2000/svg'
       fill='none'
       viewBox='0 0 24 24'
@@ -207,6 +218,7 @@ function HamburgerIcon() {
 function CloseIcon() {
   return (
     <svg
+      aria-hidden='true'
       xmlns='http://www.w3.org/2000/svg'
       fill='none'
       viewBox='0 0 24 24'

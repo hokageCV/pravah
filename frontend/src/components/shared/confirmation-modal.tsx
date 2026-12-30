@@ -26,12 +26,14 @@ export function ConfirmationModal({
         <p className='text-c-text-muted mb-4'>{message}</p>
         <div className='flex gap-3 justify-end'>
           <button
+            type='button'
             onClick={onClose}
             className='bg-gray-300 text-black px-4 py-2 rounded-md hover:bg-gray-400 cursor-pointer'
           >
             {cancelText}
           </button>
           <button
+            type='button'
             onClick={onConfirm}
             className='bg-c-accent text-white px-4 py-2 rounded-md hover:bg-c-accent-hover cursor-pointer'
           >

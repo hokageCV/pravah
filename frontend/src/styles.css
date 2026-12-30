@@ -39,8 +39,10 @@ html {
 .grid-flex {
   display: grid;
   gap: 1rem;
-  grid-template-columns: repeat(auto-fit,
-      minmax(min(var(--min-column-size, 15ch), 100%), 1fr));
+  grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(var(--min-column-size, 15ch), 100%), 1fr)
+    );
 }
 
 .dark {
@@ -72,14 +74,14 @@ body {
 }
 
 .dark input[type="radio"].radio {
-  border-color: var(--color-c-border) !important;
+  border-color: var(--color-c-border);
 }
 
 .dark input[type="radio"].radio:checked {
-  background-color: var(--color-c-accent) !important;
-  border-color: var(--color-c-accent) !important;
+  background-color: var(--color-c-accent);
+  border-color: var(--color-c-accent);
 }
 
 .dark input[type="radio"].radio:checked::before {
-  background-color: var(--color-c-surface) !important;
+  background-color: var(--color-c-surface);
 }

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { createDb } from '../src/db';
 import {
@@ -13,6 +13,7 @@ import {
   habits,
   telegramCoachTickets,
   telegramLinks,
+  telegramRateLimits,
 } from '../src/db/schema';
 import type { TelegramMessage } from '../src/modules/telegram/telegram.bot';
 import { revokeLink } from '../src/modules/telegram/telegram.store';
@@ -265,6 +266,10 @@ async function main() {
     assert.equal(disclosure.message_id, picker.message_id);
     assert.deepEqual(disclosure.reply_to_message, question);
     assert.match(disclosure.text, /If you confirm, OpenAI receives/);
+    assert.match(
+      disclosure.text,
+      /tap Show dates.*Telegram receives the saved dates and recorded levels/,
+    );
     const confirm = callbackMessage(disclosure, 'Confirm analysis');
     await tap(confirm, { enabled: false });
     await tap({
@@ -289,6 +294,11 @@ async function main() {
     httpAbort.abort();
     await entered.promise;
     const running = latestBotMessage();
+    assert(
+      !running.reply_markup?.inline_keyboard
+        .flat()
+        .some(({ text }) => text === 'Show dates'),
+    );
     const retry = callbackMessage(running, 'Retry');
     const remove = callbackMessage(running, 'Delete');
     assert(
@@ -330,8 +340,16 @@ async function main() {
     assert(stored?.result);
     assert.equal(stored.requestKey, retry.data.slice(0, -2));
     assert.equal((await db.select().from(agentReservations)).length, 1);
+    const showDates = callbackMessage(result, 'Show dates');
+    assert(!result.text.includes(date(5)));
+    assert.deepEqual(await tap(showDates, { enabled: false }), []);
     const missingOriginal = { ...running, reply_to_message: undefined };
     const forgedCallbacks = [
+      { ...showDates, message: running },
+      {
+        ...showDates,
+        message: { ...result, message_id: result.message_id + 1 },
+      },
       {
         ...remove,
         message: { ...missingOriginal, message_id: running.message_id + 100 },
@@ -355,6 +373,7 @@ async function main() {
     await db.update(habits).set({ userId: 2 }).where(eq(habits.id, 10));
     const callCount = calls.length;
     await Promise.all(await tap(retry));
+    await Promise.all(await tap(showDates));
     assert(
       !calls
         .slice(callCount)
@@ -362,6 +381,22 @@ async function main() {
     );
     assert.equal(providerPayloads.length, 1);
     await db.update(habits).set({ userId: 1 }).where(eq(habits.id, 10));
+
+    // The button explains this saved answer, even if the log has changed.
+    const edited = and(eq(habitLogs.habitId, 10), eq(habitLogs.date, date(5)));
+    await db.update(habitLogs).set({ goalLevel: 'C' }).where(edited);
+    await Promise.all(await tap(showDates));
+    const details = latestBotMessage();
+    assert.equal(details.message_id, result.message_id);
+    assert.deepEqual(details.reply_markup, result.reply_markup);
+    assert(details.text.includes(`${date(5)}: A`));
+    assert(details.text.includes(`${date(12)}: B`));
+    assert(details.text.includes(`${date(6)}: No log`));
+    assert(!details.text.includes(date(0)));
+    assert(details.text.length <= 4096);
+    assert.equal(providerPayloads.length, 1);
+    assert.equal((await db.select().from(agentReservations)).length, 1);
+    await db.update(habitLogs).set({ goalLevel: 'A' }).where(edited);
 
     // Cached body text is never rendered verbatim; unknown codes use facts.
     const storedBody = stored.result.body;
@@ -383,6 +418,26 @@ async function main() {
     assert.match(latestBotMessage().text, /^Factual fallback:/);
     assert.doesNotMatch(latestBotMessage().text, /untrusted|Reflection:/);
     await Promise.all(await tap(retry)); // A Telegram "not modified" is success.
+    await db
+      .update(agentRuns)
+      .set({
+        result: sql`json_set(
+          json_remove(${agentRuns.result}, '$.body.facts.prior.days'),
+          '$.body.facts.recent.days[0].level', 'untrusted level'
+        )`,
+      })
+      .where(eq(agentRuns.id, stored.id));
+    await Promise.all(
+      await tap(callbackMessage(latestBotMessage(), 'Show dates')),
+    );
+    const legacyDetails = latestBotMessage().text;
+    assert.match(legacyDetails, /^Factual fallback:/);
+    assert.equal(
+      legacyDetails.split('Day-level evidence is unavailable').length - 1,
+      2,
+    );
+    assert.doesNotMatch(legacyDetails, /untrusted/);
+    assert.equal(providerPayloads.length, 1);
     await tap({ ...remove, message: missingOriginal });
     assert.match(
       latestBotMessage().text,
@@ -393,6 +448,7 @@ async function main() {
     assert.equal((await db.select().from(agentRuns)).length, 0);
     assert.equal((await db.select().from(telegramCoachTickets)).length, 0);
     assert.deepEqual(await tap(retry), []);
+    assert.deepEqual(await tap(showDates), []);
     assert.deepEqual(await tap(confirm), []);
     assert.equal(providerPayloads.length, 1);
     await send(originalMessage(6, '/status'));
@@ -429,8 +485,20 @@ async function main() {
     assert.match(latestBotMessage().text, /^Factual fallback:/);
     assert.match(latestBotMessage().text, /no eligible dates/);
     assert.doesNotMatch(latestBotMessage().text, /0\/0/);
+    await Promise.all(
+      await tap(callbackMessage(latestBotMessage(), 'Show dates')),
+    );
+    assert(
+      latestBotMessage().text.includes(`${date(1)}: Before habit creation`),
+    );
+    assert.equal(providerPayloads.length, 2);
     await tap(callbackMessage(recovered, 'Delete'));
 
+    // Start the independent deletion and recovery scenarios in a fresh callback minute.
+    await db
+      .update(telegramRateLimits)
+      .set({ windowStart: timestamp - 60 })
+      .where(eq(telegramRateLimits.key, `coach-callback:${sender.id}`));
     await db
       .update(habits)
       .set({ createdAt: `${date(30)} 00:00:00` })

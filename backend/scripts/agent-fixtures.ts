@@ -219,6 +219,15 @@ async function main() {
         partialHistory: false,
         loggedDays: 6,
         daysByLevel: { A: 0, B: 6, C: 0 },
+        days: [
+          { date: '2025-12-25', level: 'B' },
+          { date: '2025-12-26', level: 'B' },
+          { date: '2025-12-27', level: 'B' },
+          { date: '2025-12-28', level: 'B' },
+          { date: '2025-12-29', level: 'B' },
+          { date: '2025-12-30', level: 'unlogged' },
+          { date: '2025-12-31', level: 'B' },
+        ],
       },
       recent: {
         from: '2026-01-01',
@@ -227,6 +236,15 @@ async function main() {
         partialHistory: false,
         loggedDays: 3,
         daysByLevel: { A: 1, B: 1, C: 1 },
+        days: [
+          { date: '2026-01-01', level: 'A' },
+          { date: '2026-01-02', level: 'unlogged' },
+          { date: '2026-01-03', level: 'unlogged' },
+          { date: '2026-01-04', level: 'unlogged' },
+          { date: '2026-01-05', level: 'B' },
+          { date: '2026-01-06', level: 'unlogged' },
+          { date: '2026-01-07', level: 'C' },
+        ],
       },
     });
     assert.deepEqual(await buildHabitContext(db, 1, 11, clock()), {
@@ -402,6 +420,10 @@ async function main() {
     assert.equal(calls, 1);
     assert.equal(await countSinceClear(), 1);
 
+    // SQLite can contain a legacy level outside the application enum.
+    await db.$client.execute(
+      "INSERT INTO habit_logs (habit_id, date, goal_level) VALUES (12, '2026-01-06', 'invalid')",
+    );
     script = async (_config, content) => {
       assert.deepEqual(JSON.parse(content.user), {
         question,
@@ -412,7 +434,7 @@ async function main() {
           },
           recent: {
             eligibleDays: 3,
-            loggedDays: 1,
+            loggedDays: 2,
           },
         },
       });
@@ -432,6 +454,20 @@ async function main() {
     assert.equal(partial.observation.code, 'partial_history');
     assert.equal(partial.facts.prior.partialHistory, true);
     assert.equal(partial.facts.recent.partialHistory, true);
+    assert.equal(partial.facts.prior.days?.length, 7);
+    assert(
+      partial.facts.prior.days?.every(({ level }) => level === 'unavailable'),
+    );
+    assert.deepEqual(partial.facts.recent.days, [
+      { date: '2026-01-01', level: 'unavailable' },
+      { date: '2026-01-02', level: 'unavailable' },
+      { date: '2026-01-03', level: 'unavailable' },
+      { date: '2026-01-04', level: 'unavailable' }, // A pre-creation log is ignored.
+      { date: '2026-01-05', level: 'C' },
+      { date: '2026-01-06', level: 'unknown' },
+      { date: '2026-01-07', level: 'unlogged' },
+    ]);
+    assert.deepEqual(partial.facts.recent.daysByLevel, { A: 0, B: 0, C: 1 });
     assert.match(partial.clarification ?? '', /did not log/);
     script = async () => ({
       status: 'output',
@@ -1062,6 +1098,8 @@ async function main() {
     assert.equal(calls, 1);
     assert.equal(await countSinceClear(), 1);
     const audit = JSON.stringify(traces);
+    assert(!audit.includes('2026-01-06'));
+    assert(!audit.includes('"days"'));
     for (const trace of traces) checkSteps(trace.steps);
     assert(
       traces.some((trace) =>

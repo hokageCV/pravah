@@ -188,7 +188,9 @@ async function coachCallbackWebhook(
                 notice:
                   outcome.mode === 'start'
                     ? 'Analyzing habit…'
-                    : 'Checking analysis…',
+                    : outcome.mode === 'dates'
+                      ? 'Checking saved dates…'
+                      : 'Checking analysis…',
               },
             ),
             runTelegramCoach(c.env, token, actor, outcome),

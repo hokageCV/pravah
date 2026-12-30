@@ -4,6 +4,22 @@ import { habitLogs, habits } from '@/db/schema';
 
 const dayMs = 86_400_000;
 
+type HabitDay = {
+  date: string;
+  level: 'A' | 'B' | 'C' | 'unknown' | 'unlogged' | 'unavailable';
+};
+
+type HabitWindow = {
+  from: string;
+  through: string;
+  eligibleDays: number;
+  partialHistory: boolean;
+  loggedDays: number;
+  daysByLevel: { A: number; B: number; C: number };
+  // Answers saved before day-level evidence may omit this field.
+  days?: HabitDay[];
+};
+
 export function utcDate(date: Date) {
   return date.toISOString().slice(0, 10);
 }
@@ -78,23 +94,30 @@ export async function buildHabitContext(
 
   // The database enforces one log per (habit, date).
   const levels = new Map(rows.map(({ date, level }) => [date, level]));
-  const summarize = (window: string[]) => {
-    const eligible = window.filter((label) => label >= created);
+  const summarize = (window: string[]): HabitWindow => {
     const daysByLevel = { A: 0, B: 0, C: 0 };
+    let eligibleDays = 0;
     let loggedDays = 0;
-    for (const label of eligible) {
-      if (!levels.has(label)) continue;
+    const days = window.map((date): HabitDay => {
+      if (date < created) return { date, level: 'unavailable' };
+      eligibleDays++;
+      if (!levels.has(date)) return { date, level: 'unlogged' };
       loggedDays++;
-      const level = levels.get(label);
-      if (level === 'A' || level === 'B' || level === 'C') daysByLevel[level]++;
-    }
+      const level = levels.get(date);
+      if (level === 'A' || level === 'B' || level === 'C') {
+        daysByLevel[level]++;
+        return { date, level };
+      }
+      return { date, level: 'unknown' };
+    });
     return {
       from: window[0],
       through: window[window.length - 1],
-      eligibleDays: eligible.length,
-      partialHistory: eligible.length < 7,
+      eligibleDays,
+      partialHistory: eligibleDays < window.length,
       loggedDays,
       daysByLevel,
+      days,
     };
   };
 

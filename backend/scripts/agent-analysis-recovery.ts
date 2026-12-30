@@ -14,6 +14,7 @@ import {
 } from '../src/db/schema';
 import { disclosure } from '../src/modules/agent/agent.controllers';
 import { createAgentModel } from '../src/modules/agent/agent.model';
+import type { renderAnalysis } from '../src/modules/agent/agent.observations';
 import { createAgentRoutes } from '../src/modules/agent/agent.routes';
 import { createAgentRunStore } from '../src/modules/agent/agent.run-store';
 import {
@@ -146,6 +147,15 @@ async function main() {
       BEGIN SELECT RAISE(ABORT, 'synthetic persistence failure'); END`);
   }
 
+  async function swapRecentLevels() {
+    // Move levels between days without changing either window's aggregates.
+    await db.run(sql`
+      UPDATE habit_logs
+      SET goal_level = CASE goal_level WHEN 'A' THEN 'C' ELSE 'A' END
+      WHERE habit_id = 10 AND date IN ('2026-01-01', '2026-01-07')
+    `);
+  }
+
   try {
     await migrate(db, { migrationsFolder: 'src/db/migrations' });
     await seedAgentFixtures(db);
@@ -154,7 +164,13 @@ async function main() {
     const firstId = first.headers.get('X-Agent-Run-Id');
     assert(firstId);
     const firstText = await first.text();
-    assert.equal(JSON.parse(firstText).source, 'model');
+    const firstBody: ReturnType<typeof renderAnalysis> & { source: string } =
+      JSON.parse(firstText);
+    assert.equal(firstBody.source, 'model');
+    assert.deepEqual(firstBody.facts.recent.days?.[0], {
+      date: '2026-01-01',
+      level: 'A',
+    });
     assert.equal(payloads.length, 2);
     assert(payloads[0].tools);
     assert(!payloads[1].tools);
@@ -164,7 +180,14 @@ async function main() {
     );
     assert.equal((await state(firstId)).status, 'completed');
     assert(!JSON.stringify(await state(firstId)).includes(question));
+    for (const { messages } of payloads) {
+      for (const { role, content } of messages) {
+        if (role === 'user' || role === 'tool')
+          assert.doesNotMatch(content ?? '', /2026-01-01|"days"/);
+      }
+    }
 
+    await swapRecentLevels();
     const replay = await post('success', {
       ...body,
       question: ` ${question} `,
@@ -172,6 +195,8 @@ async function main() {
     assert.equal(replay.status, 200);
     assert.equal(replay.headers.get('X-Agent-Run-Id'), firstId);
     assert.equal(await replay.text(), firstText);
+    assert.equal(payloads.length, 2);
+    await swapRecentLevels();
     assert.equal(
       (await post('success', { ...body, question: 'Changed question' })).status,
       409,
@@ -213,6 +238,10 @@ async function main() {
     assert.equal(abandoned.checkpoint?.remaining.modelCalls, 2);
     assert(!JSON.stringify(abandoned).includes(question));
     assert(!JSON.stringify(abandoned).includes('provider_summary_id'));
+    assert.doesNotMatch(
+      JSON.stringify(abandoned.checkpoint),
+      /2026-01-01|"days"/,
+    );
     assert.deepEqual(
       (await store.readSteps(id)).map(({ outcome }) => outcome),
       ['tool_call', 'allowed'],
@@ -306,6 +335,20 @@ async function main() {
     assert.equal(payloads.length, beforeStale);
     asOf = clock();
 
+    await rejectTerminalStep();
+    const changedDays = await post('changed-days');
+    assert.equal(changedDays.status, 503);
+    const changedDaysId = changedDays.headers.get('X-Agent-Run-Id');
+    assert(changedDaysId);
+    await db.run(sql`DROP TRIGGER reject_final_step`);
+    await expireLease(changedDaysId);
+    const beforeChangedDays = payloads.length;
+    await swapRecentLevels();
+    assert.equal((await post('changed-days')).status, 409);
+    assert.equal((await state(changedDaysId)).status, 'failed');
+    assert.equal(payloads.length, beforeChangedDays);
+    await swapRecentLevels();
+
     const caller = new AbortController();
     respond = async () => {
       caller.abort();
@@ -334,6 +377,19 @@ async function main() {
       (await store.readSteps(queuedId)).map(({ outcome }) => outcome),
       ['timeout', 'output'],
     );
+
+    // Completed results persisted before day-level evidence still replay as-is.
+    delete firstBody.facts.prior.days;
+    delete firstBody.facts.recent.days;
+    await db
+      .update(agentRuns)
+      .set({ result: { status: 200, body: firstBody } })
+      .where(eq(agentRuns.id, firstId));
+    const beforeLegacy = payloads.length;
+    const legacy = await post('success');
+    assert.equal(legacy.status, 200);
+    assert.deepEqual(await legacy.json(), firstBody);
+    assert.equal(payloads.length, beforeLegacy);
   } finally {
     db.$client.close();
     await rm(directory, { recursive: true, force: true });

@@ -34,19 +34,22 @@ const modelAnswer = {
   clarification: 'How many days per week did you plan to do this habit?',
 };
 
-async function expectPrivate(locator: Locator) {
+async function expectPrivate(locator: Locator, eventType = 'input') {
   await expect(locator).toBeVisible();
-  const filtered = await locator.evaluate(async (el) => {
+  const filtered = await locator.evaluate(async (el, type) => {
     const path = '/src/utils/agent-privacy.ts';
     const { filterAgentBreadcrumb } = await import(path);
-    const event = new Event('input');
+    const event = new Event(type);
     el.dispatchEvent(event);
-    const crumb = { category: 'ui.input', message: el.textContent };
+    const crumb = {
+      category: `ui.${type}`,
+      message: el.getAttribute('aria-label') ?? el.textContent,
+    };
     return {
       posthogBlocked: !!el.closest('.ph-no-capture'),
       sentryBlocked: filterAgentBreadcrumb(crumb, { event }) === null,
     };
-  });
+  }, eventType);
   expect(filtered).toEqual({ posthogBlocked: true, sentryBlocked: true });
 }
 
@@ -140,6 +143,18 @@ test('one saved run survives a lost response and is deleted by its owner', async
       'This habit is too new to compare two full weeks.',
     );
     await expectPrivate(summary);
+    await page.getByText('Show evidence', { exact: true }).click();
+    await expect(page.getByText(/No eligible days/).first()).toBeVisible();
+    const beforeCreation = page
+      .getByRole('group', { name: 'Prior window dates' })
+      .getByRole('button', { name: /The habit had not been created yet/ })
+      .first();
+    await beforeCreation.click();
+    await expectPrivate(
+      page.getByText(
+        /\d{4}-\d{2}-\d{2} UTC: The habit had not been created yet\./,
+      ),
+    );
     await expectPrivate(
       page.getByText('Were there days you did this habit but did not log it?'),
     );
@@ -177,6 +192,9 @@ test('one saved run survives a lost response and is deleted by its owner', async
     await page.getByRole('button', { name: 'Delete analysis' }).click();
     expect((await deleted).status()).toBe(204);
     await expect(summary).toHaveCount(0);
+    await expect(page.getByText('Show evidence', { exact: true })).toHaveCount(
+      0,
+    );
     expect(await coachCounts(user.email)).toEqual(empty);
     await page.getByRole('button', { name: 'New analysis' }).click();
     const consent = page.getByRole('checkbox', { name: /I agree/ });
@@ -196,7 +214,194 @@ test('one saved run survives a lost response and is deleted by its owner', async
   }
 });
 
-test('mobile: pending analysis respects Retry-After and accepts a local follow-up', async ({
+for (const level of ['B', 'unknown'] as const) {
+  test(`mobile: retry, follow-up and saved evidence with ${level} level`, async ({
+    browser,
+    request,
+  }) => {
+    const user = await account(request);
+    const selected = await habit(request, user.token);
+    await approveCoach(user.email);
+    const session = await context(browser);
+    try {
+      const page = await session.newPage();
+      await page.setViewportSize({ width: 375, height: 812 });
+      await login(page, user.email, user.password);
+      await page.getByRole('link', { name: selected.name }).click();
+      const calls: { time: number; key: string; body: string | null }[] = [];
+      await page.route('**/agent/analysis', (route) => {
+        const req = route.request();
+        calls.push({
+          time: Date.now(),
+          key: req.headers()['idempotency-key'],
+          body: req.postData(),
+        });
+        if (calls.length === 1)
+          return route.fulfill({
+            status: 202,
+            headers: {
+              'Retry-After': '2',
+              'Access-Control-Expose-Headers': 'Retry-After',
+            },
+            json: { status: 'pending' },
+          });
+        return route.fulfill({
+          json: {
+            ...modelAnswer,
+            facts: {
+              ...modelAnswer.facts,
+              prior: {
+                ...modelAnswer.facts.prior,
+                loggedDays: 3,
+                daysByLevel: { A: 3, B: 0, C: 0 },
+                days: [
+                  { date: '2026-10-01', level: 'A' },
+                  { date: '2026-10-02', level: 'unlogged' },
+                  { date: '2026-10-03', level: 'A' },
+                  { date: '2026-10-04', level: 'unlogged' },
+                  { date: '2026-10-05', level: 'A' },
+                  { date: '2026-10-06', level: 'unlogged' },
+                  { date: '2026-10-07', level: 'unlogged' },
+                ],
+              },
+              recent: {
+                ...modelAnswer.facts.recent,
+                daysByLevel: { A: 1, B: level === 'B' ? 1 : 0, C: 1 },
+                days: [
+                  { date: '2026-10-08', level: 'unlogged' },
+                  { date: '2026-10-09', level },
+                  { date: '2026-10-10', level: 'unlogged' },
+                  { date: '2026-10-11', level: 'unlogged' },
+                  { date: '2026-10-12', level: 'A' },
+                  { date: '2026-10-13', level: 'C' },
+                  { date: '2026-10-14', level: 'unlogged' },
+                ],
+              },
+            },
+            observation: {
+              code: 'same',
+              text: 'Both windows have the same number of logged days (3 each).',
+            },
+            scaleBack:
+              level === 'unknown'
+                ? undefined
+                : 'Your logs shifted toward smaller versions. Your ambitious goal (A) went from 3 of 3 logged days the week before to 1 of 3 last week.',
+          },
+        });
+      });
+      await submit(page);
+      await expectPrivate(
+        page.getByText(
+          'You logged this habit on 3 days in each of the last two weeks.',
+        ),
+      );
+      const insight = page.getByText(
+        /Your ambitious goal \(A\) went from 3 of 3/,
+      );
+      if (level === 'B') await expectPrivate(insight);
+      else await expect(insight).toHaveCount(0);
+      expect(calls).toHaveLength(2);
+      expect(calls[1].time - calls[0].time).toBeGreaterThanOrEqual(1950);
+      expect(calls[1].key).toEqual(calls[0].key);
+      expect(calls[1].body).toEqual(calls[0].body);
+      const plan = page.getByRole('combobox', {
+        name: 'How many days did you plan to do this habit last week?',
+      });
+      await expectPrivate(plan);
+      await plan.selectOption('4');
+      const comparison = 'Last week, you logged 1 fewer day than planned.';
+      await expectPrivate(page.getByText(comparison));
+      await plan.selectOption('3');
+      await expect(
+        page.getByText('You logged as many days as you planned last week.'),
+      ).toBeVisible();
+      await plan.selectOption('0');
+      await expect(
+        page.getByText('Last week, you logged 3 more days than planned.'),
+      ).toBeVisible();
+      expect(calls).toHaveLength(2);
+      const panel = page.getByRole('region', {
+        name: 'Review a habit with the coach',
+      });
+      const evidenceToggle = panel.getByText('Show evidence', { exact: true });
+      const priorRange = panel.getByText('2026-10-01 to 2026-10-07 UTC');
+      const recentRange = panel.getByText('2026-10-08 to 2026-10-14 UTC');
+      await expect(priorRange).toBeHidden();
+      await expect(recentRange).toBeHidden();
+      const evidenceRequests: string[] = [];
+      page.on('request', (req) => evidenceRequests.push(req.url()));
+      await expectPrivate(evidenceToggle, 'click');
+      await evidenceToggle.click();
+      await expectPrivate(priorRange);
+      await expectPrivate(recentRange);
+      await expect(
+        panel.getByText('3 of 7 eligible days logged · A: 3 · B: 0 · C: 0'),
+      ).toBeVisible();
+      await expect(
+        panel.getByText(
+          `3 of 7 eligible days logged · A: 1 · B: ${level === 'B' ? 1 : 0} · C: 1`,
+        ),
+      ).toBeVisible();
+      await expect(
+        panel.getByText(/Dates outside those windows aren’t included/),
+      ).toBeVisible();
+      const priorDates = panel.getByRole('group', {
+        name: 'Prior window dates',
+      });
+      const recentDates = panel.getByRole('group', {
+        name: 'Recent window dates',
+      });
+      await expect(priorDates.getByRole('button')).toHaveCount(7);
+      await expect(recentDates.getByRole('button')).toHaveCount(7);
+      await expect(
+        panel.getByRole('button', { name: /2026-10-15|Thursday/ }),
+      ).toHaveCount(0);
+      const levelA = priorDates.getByRole('button', {
+        name: '2026-10-01 UTC: Logged at level A',
+      });
+      await expectPrivate(levelA, 'click');
+      await levelA.click();
+      await expect(levelA).toHaveAttribute('aria-pressed', 'true');
+      await expectPrivate(
+        panel.getByText('2026-10-01 UTC: Logged at level A.'),
+      );
+      const label =
+        level === 'B'
+          ? 'Logged at level B'
+          : 'Logged, but the level is unknown';
+      const selectedDate = recentDates.getByRole('button', {
+        name: `2026-10-09 UTC: ${label}`,
+      });
+      await selectedDate.focus();
+      await selectedDate.press('Enter');
+      await expect(levelA).toHaveAttribute('aria-pressed', 'false');
+      await expect(selectedDate).toHaveAttribute('aria-pressed', 'true');
+      await expectPrivate(panel.getByText(`2026-10-09 UTC: ${label}.`));
+      await recentDates
+        .getByRole('button', { name: '2026-10-14 UTC: No log recorded' })
+        .click();
+      await expectPrivate(panel.getByText('2026-10-14 UTC: No log recorded.'));
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await evidenceToggle.click();
+      await expect(priorRange).toBeHidden();
+      expect(evidenceRequests).toEqual([]);
+      expect(calls).toHaveLength(2);
+      const storage = await page.evaluate(() =>
+        JSON.stringify([localStorage, sessionStorage, location.href]),
+      );
+      for (const value of [workout, calls[0].key, comparison, '2026-10-14'])
+        expect(storage).not.toContain(value);
+    } finally {
+      await session.close();
+    }
+  });
+}
+
+test('legacy factual fallback shows saved totals without selectable dates', async ({
   browser,
   request,
 }) => {
@@ -206,91 +411,32 @@ test('mobile: pending analysis respects Retry-After and accepts a local follow-u
   const session = await context(browser);
   try {
     const page = await session.newPage();
-    await page.setViewportSize({ width: 375, height: 812 });
     await login(page, user.email, user.password);
     await page.getByRole('link', { name: selected.name }).click();
-    const calls: { time: number; key: string; body: string | null }[] = [];
+    let calls = 0;
     await page.route('**/agent/analysis', (route) => {
-      const req = route.request();
-      calls.push({
-        time: Date.now(),
-        key: req.headers()['idempotency-key'],
-        body: req.postData(),
-      });
-      if (calls.length === 1)
-        return route.fulfill({
-          status: 202,
-          headers: {
-            'Retry-After': '2',
-            'Access-Control-Expose-Headers': 'Retry-After',
-          },
-          json: { status: 'pending' },
-        });
+      calls++;
       return route.fulfill({
-        json: {
-          ...modelAnswer,
-          facts: {
-            ...modelAnswer.facts,
-            prior: {
-              ...modelAnswer.facts.prior,
-              loggedDays: 3,
-              daysByLevel: { A: 3, B: 0, C: 0 },
-            },
-          },
-          observation: {
-            code: 'same',
-            text: 'Both windows have the same number of logged days (3 each).',
-          },
-          scaleBack:
-            'Your logs shifted toward smaller versions. Your ambitious goal (A) went from 3 of 3 logged days the week before to 1 of 3 last week.',
-        },
+        status: 429,
+        json: { ...modelAnswer, source: 'facts', clarification: null },
       });
     });
     await submit(page);
-    await expectPrivate(
-      page.getByText(
-        'You logged this habit on 3 days in each of the last two weeks.',
-      ),
-    );
-    await expectPrivate(
-      page.getByText(/Your ambitious goal \(A\) went from 3 of 3/),
-    );
-    expect(calls).toHaveLength(2);
-    expect(calls[1].time - calls[0].time).toBeGreaterThanOrEqual(1950);
-    expect(calls[1].key).toEqual(calls[0].key);
-    expect(calls[1].body).toEqual(calls[0].body);
-    const plan = page.getByRole('combobox', {
-      name: 'How many days did you plan to do this habit last week?',
-    });
-    await expectPrivate(plan);
-    await plan.selectOption('4');
-    const comparison = 'Last week, you logged 1 fewer day than planned.';
-    await expectPrivate(page.getByText(comparison));
-    await plan.selectOption('3');
+    await page.getByText('Show evidence', { exact: true }).click();
+    await expect(page.getByText('2026-10-01 to 2026-10-07 UTC')).toBeVisible();
     await expect(
-      page.getByText('You logged as many days as you planned last week.'),
+      page.getByText('6 of 7 eligible days logged · A: 4 · B: 2 · C: 0'),
     ).toBeVisible();
-    await plan.selectOption('0');
-    await expect(
-      page.getByText('Last week, you logged 3 more days than planned.'),
-    ).toBeVisible();
-    expect(calls).toHaveLength(2);
-    const panel = page.getByRole('region', {
-      name: 'Review a habit with the coach',
-    });
-    await expect(panel).not.toContainText(
-      /UTC|Level [ABC]:|Model-assisted|Evidence limits|Clarification:/,
+    const unavailable = page.getByText(
+      'Day-level evidence wasn’t saved for this window.',
     );
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
-    const storage = await page.evaluate(() =>
-      JSON.stringify([localStorage, sessionStorage, location.href]),
+    await expect(unavailable).toHaveCount(2);
+    await expect(unavailable.first()).toBeVisible();
+    await expect(unavailable.last()).toBeVisible();
+    await expect(page.getByRole('group', { name: /window dates/ })).toHaveCount(
+      0,
     );
-    for (const value of [workout, calls[0].key, comparison])
-      expect(storage).not.toContain(value);
+    expect(calls).toBe(1);
   } finally {
     await session.close();
   }

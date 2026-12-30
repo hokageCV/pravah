@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { createDb } from '@/db';
 import { agentRuns, telegramCoachTickets } from '@/db/schema';
@@ -10,7 +10,7 @@ import {
   groundObservation,
   renderAnalysis,
 } from '@/modules/agent/agent.observations';
-import { editTelegramReply } from './telegram.bot';
+import { editTelegramReply, type TelegramMessage } from './telegram.bot';
 import {
   type CoachActor,
   type ConfirmedTelegramCoach,
@@ -25,8 +25,12 @@ const analyze = createHabitAnalysis();
 const unavailable = 'Habit analysis is unavailable.';
 const running =
   'Analysis was requested. If no result appears, tap Retry to check or continue this same analysis.';
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const date = z.iso.date();
 const count = z.number().int().min(0).max(7);
+const day = z.strictObject({
+  date,
+  level: z.enum(['A', 'B', 'C', 'unknown', 'unlogged', 'unavailable']),
+});
 const window = z.object({
   from: date,
   through: date,
@@ -34,6 +38,7 @@ const window = z.object({
   partialHistory: z.boolean(),
   loggedDays: count,
   daysByLevel: z.object({ A: count, B: count, C: count }),
+  days: z.array(day).length(7).optional().catch(undefined),
 });
 const analysisFacts = z.object({
   source: z.enum(['model', 'facts']),
@@ -49,9 +54,38 @@ function formatWindow(label: string, period: z.infer<typeof window>) {
   return `${label} (${from} to ${through} UTC): ${loggedDays}/${eligibleDays} eligible dates logged (A: ${daysByLevel.A}, B: ${daysByLevel.B}, C: ${daysByLevel.C}).`;
 }
 
-function renderTelegramAnalysis(env: EnvType, habitId: number, body: unknown) {
+const dayLabels = {
+  A: 'A',
+  B: 'B',
+  C: 'C',
+  unknown: 'Logged, level unknown',
+  unlogged: 'No log',
+  unavailable: 'Before habit creation',
+};
+
+function formatDates({ from, through, days }: z.infer<typeof window>) {
+  const start = Date.parse(from);
+  if (
+    !days ||
+    days[6]?.date !== through ||
+    !days.every(
+      ({ date }, index) => Date.parse(date) === start + index * 86_400_000,
+    )
+  )
+    return 'Day-level evidence is unavailable for this window.';
+  return days
+    .map(({ date, level }) => `${date}: ${dayLabels[level]}`)
+    .join('\n');
+}
+
+function renderTelegramAnalysis(
+  env: EnvType,
+  habitId: number,
+  body: unknown,
+  showDates = false,
+) {
   const parsed = analysisFacts.safeParse(body);
-  if (!parsed.success) return unavailable;
+  if (!parsed.success) return;
   const { facts, source } = parsed.data;
   const baseline = renderAnalysis(facts);
   const code = clarificationCode
@@ -73,12 +107,18 @@ function renderTelegramAnalysis(env: EnvType, habitId: number, body: unknown) {
     frontend.protocol === 'https:' || frontend.protocol === 'http:'
       ? new URL(`/habits/${habitId}`, frontend.origin).href
       : null;
+  const windows = [
+    ['Recent', facts.recent],
+    ['Prior', facts.prior],
+  ] as const;
   return [
     grounded ? observation.text : `Factual fallback: ${observation.text}`,
     // Recompute from counts, but preserve older saved replies without this field.
     ...(scaleBack && parsed.data.scaleBack !== undefined ? [scaleBack] : []),
-    formatWindow('Recent', facts.recent),
-    formatWindow('Prior', facts.prior),
+    ...windows.map(([label, period]) => {
+      const summary = formatWindow(label, period);
+      return showDates ? `${summary}\n${formatDates(period)}` : summary;
+    }),
     limitation,
     ...(clarification ? [`Reflection: ${clarification}`] : []),
     ...(link ? [`Habit details: ${link}`] : []),
@@ -118,7 +158,7 @@ export async function runTelegramCoach(
       nowInSeconds(),
     );
   const db = createDb(env);
-  async function storedResult() {
+  async function storedResult(showDates = false) {
     const run = await db
       .select({ result: agentRuns.result })
       .from(agentRuns)
@@ -126,18 +166,30 @@ export async function runTelegramCoach(
         and(
           eq(agentRuns.userId, userId),
           eq(agentRuns.requestKey, requestKey),
+          inArray(agentRuns.status, ['completed', 'failed']),
           gt(agentRuns.expiresAt, coachEditClock),
         ),
       )
       .get();
-    return run?.result
-      ? renderTelegramAnalysis(env, input.habitId, run.result.body)
-      : undefined;
+    if (!run?.result) return;
+    const text = renderTelegramAnalysis(
+      env,
+      input.habitId,
+      run.result.body,
+      showDates,
+    );
+    return telegramCoachControls(
+      ticketId,
+      text ?? unavailable,
+      text !== undefined,
+    );
   }
 
   // Serialize edits with deletion. An uncertain edit keeps its lease until
   // expiry rather than letting a delete overtake a possibly in-flight result.
-  async function edit(text: string | (() => Promise<string>)) {
+  async function edit(
+    resolveMessage: () => Promise<TelegramMessage | undefined>,
+  ) {
     const editDeadline = runDeadline(deadline.signal, 10_000);
     const [lease] = await editDeadline.wait(() =>
       db
@@ -149,15 +201,15 @@ export async function runTelegramCoach(
     if (lease?.until == null) return false;
     let keepLease = false;
     try {
-      const message =
-        typeof text === 'string' ? text : await editDeadline.wait(text);
-      if ((await editDeadline.wait(getUser))?.id !== userId) return false;
+      const message = await editDeadline.wait(resolveMessage);
+      if (!message || (await editDeadline.wait(getUser))?.id !== userId)
+        return false;
       keepLease = true;
       const delivered = await editTelegramReply(
         token,
         actor.chatId,
         messageId,
-        telegramCoachControls(ticketId, message),
+        message,
         AbortSignal.any([editDeadline.signal, AbortSignal.timeout(5_000)]),
       );
       keepLease = !delivered;
@@ -175,16 +227,18 @@ export async function runTelegramCoach(
     }
   }
   try {
-    if (mode === 'restore') {
-      // A stale Confirm button may only repair delivery, never start work.
-      await edit(async () => (await storedResult()) ?? running);
+    if (mode === 'dates') {
+      await edit(() => storedResult(true));
       return;
     }
-    if (
-      mode === 'start' &&
-      !(await edit(async () => (await storedResult()) ?? running))
-    )
-      return;
+    if (mode === 'start' || mode === 'restore') {
+      const delivered = await edit(
+        async () =>
+          (await storedResult()) ?? telegramCoachControls(ticketId, running),
+      );
+      // A stale Confirm button may only repair delivery, never start work.
+      if (!delivered || mode === 'restore') return;
+    }
     const user = await deadline.wait(getUser);
     if (user?.id !== userId) return;
 
@@ -204,12 +258,16 @@ export async function runTelegramCoach(
       // A concurrent attempt may still deliver the result. Don't replace it
       // with a stale pending message; the controls are already visible.
       if (outcome.kind === 'pending') return;
-      text = renderTelegramAnalysis(env, input.habitId, outcome.body);
+      text =
+        renderTelegramAnalysis(env, input.habitId, outcome.body) ?? unavailable;
     } catch {
       // The result and provider errors are never logged or sent verbatim.
     }
 
-    await edit(async () => (await storedResult()) ?? text);
+    await edit(
+      async () =>
+        (await storedResult()) ?? telegramCoachControls(ticketId, text),
+    );
   } catch {
     console.warn('Telegram habit analysis task failed');
   } finally {

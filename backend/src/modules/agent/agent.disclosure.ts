@@ -14,7 +14,7 @@ export const disclosure = {
   optIn:
     'Only submit consent: true with the current disclosureVersion after reading this disclosure and choosing to send the data. Ask for consent for each new analysis.',
   recovery:
-    'If you send an Idempotency-Key, Pravah keeps an input fingerprint, tool progress, redacted execution events and the final response for up to 24 hours of retry access. Pravah does not save the question. To retry, sign in and submit the same key, input and consent. A retry can replay the saved result or resume the analysis and send the question to OpenAI again. Expired data is deleted by periodic cleanup.',
+    'If you send an Idempotency-Key, Pravah keeps an input fingerprint, tool progress, redacted execution events and the final response for up to 24 hours of retry access. The response includes dates and daily log levels for the two weeks shown. Pravah does not save the question. To retry, sign in and submit the same key, input and consent. A retry can replay the saved result or resume the analysis and send the question to OpenAI again. Expired data is deleted by periodic cleanup.',
   maxBodyBytes: 2048,
   maxQuestionBytes: 800,
 };

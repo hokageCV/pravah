@@ -49,7 +49,7 @@ export function analysisResult(
 }
 
 export function analysisBinding(facts: HabitFacts, config: AgentConfig) {
-  // Bind only public settings and the exact input evidence, including dates.
+  // Bind public settings and the exact evidence, including each day's level.
   // Credentials stay out of the digest; the current admission limits still apply.
   return agentFingerprint(
     JSON.stringify([

@@ -32,7 +32,7 @@ const disclosureVersion = `telegram-v2:${disclosure.version}`;
 const legacyDisclosureVersion = `telegram-v1:${disclosure.version}`;
 const callbackPrefix = 'tc1';
 const coachCallbackPattern =
-  /^tc1:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}):([0-4xyrd])$/;
+  /^tc1:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}):([0-4xyrds])$/;
 const unavailable = { kind: 'unavailable' } as const;
 
 export type CoachActor = { senderId: number; chatId: number; chatType: string };
@@ -71,7 +71,7 @@ export type ConfirmedTelegramCoach = {
   userId: number;
   requestKey: string;
   messageId: number;
-  mode: 'start' | 'restore' | 'retry';
+  mode: 'start' | 'restore' | 'retry' | 'dates';
   input: HabitAnalysisInput;
 };
 type CallbackOutcome =
@@ -263,11 +263,18 @@ function button(id: string, text: string, action: string) {
 export function telegramCoachControls(
   id: string,
   text: string,
+  hasResult = false,
 ): TelegramMessage {
   return {
     text,
     reply_markup: {
-      inline_keyboard: [[button(id, 'Retry', 'r'), button(id, 'Delete', 'd')]],
+      inline_keyboard: [
+        [
+          ...(hasResult ? [button(id, 'Show dates', 's')] : []),
+          button(id, 'Retry', 'r'),
+          button(id, 'Delete', 'd'),
+        ],
+      ],
     },
   };
 }
@@ -290,6 +297,7 @@ function disclosureMessage(id: string, habit: CoachHabit): TelegramMessage {
       'Telegram receives and keeps your question and replies under its settings and policies.',
       'Pravah reads your original message again when you confirm. It stores the linked account, original message ID, question fingerprint and selected habit, not your question text. Unconfirmed ticket access expires after five minutes. After confirmation, retry access lasts up to 24 hours; Pravah may keep run progress and the final result during that time. Cleanup runs every 15 minutes, so stored data may remain after access expires.',
       'An explicit retry may send your question to OpenAI again. Delete removes the stored Pravah run and ticket; the original Telegram message stays in your chat.',
+      'If you tap Show dates on a finished answer, Telegram receives the saved dates and recorded levels for both windows in that reply.',
       `If you confirm, ${disclosure.provider} receives:\n${disclosure.sends.map((line) => `• ${line}`).join('\n')}`,
       disclosure.excludes,
       disclosure.processing,
@@ -488,7 +496,7 @@ export async function handleTelegramCoachCallback(
       ticket.botMessageId !== null
     )
       return unavailable;
-    if (action !== 'y' && action !== 'r') return unavailable;
+    if (action !== 'y' && action !== 'r' && action !== 's') return unavailable;
     if (ticket.botMessageId === null) {
       if (action !== 'y') return unavailable;
       const [bound] = await tx
@@ -512,7 +520,12 @@ export async function handleTelegramCoachCallback(
       return unavailable;
     return {
       kind: 'confirmed',
-      mode: action === 'r' && !legacy ? 'retry' : 'restore',
+      mode:
+        action === 's'
+          ? 'dates'
+          : action === 'r' && !legacy
+            ? 'retry'
+            : 'restore',
       ticketId: id,
       userId: ticket.userId,
       requestKey,
@@ -526,7 +539,7 @@ export async function handleTelegramCoachCallback(
     };
   }
 
-  if (action === 'r') return unavailable;
+  if (action === 'r' || action === 's') return unavailable;
   if (action === 'x') {
     const cancelled = await transitionTicket(tx, ticket, now, {
       status: 'cancelled',

@@ -75,11 +75,57 @@ Keep these checks when changing the rule:
   preserve completed results, including older saved results without the insight.
   Keep raw habit text and evidence out of routine logs and analytics.
 
+## 6.2 — Inspect the evidence for one answer
+
+Scope a follow-up to the answer the user opens. The same weekday occurs twice
+in the comparison, so use exact UTC dates. A date outside those two weeks
+cannot support the observation. Looking up another week or interpreting
+“the week before that” needs a separate history request.
+
+Keep all 14 dates alongside the counts in the existing result. Replaying a
+completed run should explain what the coach saw at analysis time, even after
+someone edits a log. For older results, show saved totals and explain that
+daily detail is unavailable. Reconstructing dates from current logs could
+attribute the original observation to the wrong entries.
+
+Distinguish days before habit creation, eligible days with no log, and logs
+without a recognized level. Only the last of these counts as a logged day.
+Two occurrences of each weekday give little support for a recurring pattern.
+The records also lack historical goal targets. Show recorded levels without
+inferring quantities, target changes or causes.
+
+On web, open **Show evidence** and select a date. The browser uses the existing
+response. In Telegram, **Show dates** asks Pravah to edit the same reply with
+the daily breakdown. Telegram can retain those details under its own policies.
+Neither action sends dates to OpenAI or creates another analysis.
+
+The existing 24-hour run policy, deletion controls and feature flags apply.
+No migration is needed. Deploy the Worker before the frontend if approved.
+Rolling back the UI hides the panel. Rolling back the Worker stops new
+snapshots; completed results retain their original fields until deletion.
+An unfinished run from a different version may return `409` because the
+evidence fingerprint now includes daily levels. Start a new analysis with
+fresh consent in that case.
+
+### Local verification
+
+- The agent, access, recovery and ownership suites used synthetic records.
+  Swapping two levels while preserving weekly counts left completed replay
+  unchanged and stopped interrupted recovery before another model call.
+  Provider requests and redacted traces excluded the daily breakdown.
+- Ten Chromium tests passed with `pnpm test:e2e coach.spec.ts`, including
+  mobile date selection, missing evidence, fallback, deletion and privacy.
+  The network privacy test passed separately.
+- Both Telegram coach suites used offline transports. They checked edited
+  logs, missing and malformed saved evidence, forged buttons, ownership
+  changes, deletion and unchanged model reservations.
+
+No live provider trial, deployment or pilot was run for 6.2.
+
 ## Later work — deferred
 
 | Phase | Scope |
 | --- | --- |
-| 6.2 Evidence follow-ups | Explain which windows, logged days and level counts support a claim. Test explicit date selection and unavailable evidence first. Explore weekday patterns and goal context only with sufficient data; do not infer quantities or past targets from levels. Bound date ranges and test ambiguous references, missing records and ownership. |
 | 6.3 Contextual suggestions | Use user-supplied context such as travel for suggestions in the current exchange. Test that the same evidence yields identical facts with or without that context. Treat context as untrusted, keep it out of durable memory and do not change goals or logs. |
 | 6.4 Conversation continuity | Preserve the plan for user-owned exchanges, bounded retrieval, retention, opt-out and deletion; keep checkpoints separate. Test that follow-ups use the right conversation and that deleted history cannot reappear. |
 | 6.5 Cross-habit answers | Preserve comparable date windows, bounded coverage, sparse-history caveats and habit drilldowns. Verify counts independently and test ambiguous names and ownership. |

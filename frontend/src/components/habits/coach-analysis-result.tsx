@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import type { renderAnalysis } from '../../../../backend/src/modules/agent/agent.observations';
 
+type HabitWindow = ReturnType<typeof renderAnalysis>['facts']['prior'];
+type HabitDay = NonNullable<HabitWindow['days']>[number];
+
 type AnalysisResult = {
   summary: string;
   scaleBack?: string;
+  evidence?: { prior: HabitWindow; recent: HabitWindow };
   followUp?:
     | { kind: 'logging_coverage' }
     | { kind: 'planned_days'; loggedDays: number };
@@ -17,6 +21,49 @@ const legacyClarifications = new Map([
   ],
   ['How many days per week did you plan to do this habit?', 'planned_days'],
 ]);
+
+const dayLevels = {
+  A: { mark: 'A', label: 'Logged at level A' },
+  B: { mark: 'B', label: 'Logged at level B' },
+  C: { mark: 'C', label: 'Logged at level C' },
+  unknown: { mark: '?', label: 'Logged, but the level is unknown' },
+  unlogged: { mark: '–', label: 'No log recorded' },
+  unavailable: { mark: '×', label: 'The habit had not been created yet' },
+};
+
+const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+
+function readEvidenceWindow(period: HabitWindow): HabitWindow | undefined {
+  const { from, through, days, eligibleDays, loggedDays, daysByLevel } = period;
+  if (
+    !isoDate.test(from) ||
+    !isoDate.test(through) ||
+    !daysByLevel ||
+    ![
+      eligibleDays,
+      loggedDays,
+      daysByLevel.A,
+      daysByLevel.B,
+      daysByLevel.C,
+    ].every((count) => Number.isInteger(count) && count >= 0 && count <= 7)
+  )
+    return;
+
+  // Only complete seven-day strips explicitly saved within this window.
+  const savedDays =
+    Array.isArray(days) &&
+    days.length === 7 &&
+    days[0]?.date === from &&
+    days[6]?.date === through &&
+    days.every(
+      (day, index) =>
+        day &&
+        isoDate.test(day.date) &&
+        Object.hasOwn(dayLevels, day.level) &&
+        Date.parse(day.date) === Date.parse(from) + index * 86_400_000,
+    );
+  return { ...period, days: savedDays ? days : undefined };
+}
 
 function dayCount(count: number): string {
   return `${count} ${count === 1 ? 'day' : 'days'}`;
@@ -75,7 +122,13 @@ export function readCoachResult(
 
   const scaleBack =
     typeof result.scaleBack === 'string' ? result.scaleBack : undefined;
-  return { summary, scaleBack, followUp };
+  const priorEvidence = prior && readEvidenceWindow(prior);
+  const recentEvidence = recent && readEvidenceWindow(recent);
+  const evidence =
+    priorEvidence && recentEvidence
+      ? { prior: priorEvidence, recent: recentEvidence }
+      : undefined;
+  return { summary, scaleBack, followUp, evidence };
 }
 
 export function CoachAnalysisResult({ result }: { result: AnalysisResult }) {
@@ -85,6 +138,7 @@ export function CoachAnalysisResult({ result }: { result: AnalysisResult }) {
         {result.summary}
       </p>
       {result.scaleBack && <p>{result.scaleBack}</p>}
+      <CoachEvidence evidence={result.evidence} />
       {result.followUp && (
         <div className='border-t border-c-border pt-3'>
           {result.followUp.kind === 'logging_coverage' ? (
@@ -95,6 +149,95 @@ export function CoachAnalysisResult({ result }: { result: AnalysisResult }) {
         </div>
       )}
     </div>
+  );
+}
+
+function CoachEvidence({ evidence }: { evidence: AnalysisResult['evidence'] }) {
+  const [selected, setSelected] = useState<HabitDay>();
+  const windows = [
+    { label: 'Prior window', period: evidence?.prior },
+    { label: 'Recent window', period: evidence?.recent },
+  ];
+  const hasDates = windows.some(({ period }) => period?.days);
+
+  return (
+    <details className='rounded-md border border-c-border'>
+      <summary className='cursor-pointer rounded-md px-3 py-2 font-medium hover:bg-c-surface-muted focus-visible:outline-c-accent'>
+        Show evidence
+      </summary>
+      <div className='space-y-3 border-t border-c-border p-3'>
+        <p className='text-xs text-c-text-muted'>
+          This evidence is from the two completed UTC windows used for this
+          answer. Dates outside those windows aren’t included.
+        </p>
+        {!evidence && <p>No window evidence was saved for this answer.</p>}
+        {windows.map(({ label, period }) =>
+          period ? (
+            <div key={label} className='min-w-0 space-y-1'>
+              <h3 className='font-medium'>{label}</h3>
+              <p className='text-xs tabular-nums text-c-text-muted'>
+                <time dateTime={period.from}>{period.from}</time> to{' '}
+                <time dateTime={period.through}>{period.through}</time> UTC
+              </p>
+              <p className='text-xs'>
+                {period.eligibleDays === 0
+                  ? 'No eligible days. The habit had not been created yet.'
+                  : `${period.loggedDays} of ${period.eligibleDays} eligible days logged · A: ${period.daysByLevel.A} · B: ${period.daysByLevel.B} · C: ${period.daysByLevel.C}`}
+              </p>
+              {period.days ? (
+                <fieldset
+                  aria-label={`${label} dates`}
+                  className='grid min-w-0 max-w-sm grid-cols-7 gap-1 pt-1'
+                >
+                  {period.days.map((day) => (
+                    <button
+                      key={day.date}
+                      type='button'
+                      aria-label={`${day.date} UTC: ${dayLevels[day.level].label}`}
+                      aria-pressed={selected?.date === day.date}
+                      onClick={() => setSelected(day)}
+                      className='flex min-h-11 min-w-0 flex-col items-center justify-center rounded-md border border-c-border px-0.5 text-xs leading-tight hover:bg-c-surface-muted focus-visible:outline-c-accent aria-pressed:border-c-accent aria-pressed:bg-c-surface-muted'
+                    >
+                      <time
+                        dateTime={day.date}
+                        className='tabular-nums text-c-text-muted'
+                      >
+                        {day.date.slice(-2)}
+                      </time>
+                      <span className='font-semibold'>
+                        {dayLevels[day.level].mark}
+                      </span>
+                    </button>
+                  ))}
+                </fieldset>
+              ) : (
+                <p className='text-xs text-c-text-muted'>
+                  Day-level evidence wasn’t saved for this window.
+                </p>
+              )}
+            </div>
+          ) : null,
+        )}
+        {hasDates && (
+          <>
+            <p role='status' className='text-xs font-medium'>
+              {selected ? (
+                <>
+                  <time dateTime={selected.date}>{selected.date}</time> UTC:{' '}
+                  {dayLevels[selected.level].label}.
+                </>
+              ) : (
+                'Select a date to see its recorded status.'
+              )}
+            </p>
+            <p className='text-xs text-c-text-muted'>
+              ? = logged, level unknown. – = no log recorded; what happened is
+              unknown. × = before habit creation.
+            </p>
+          </>
+        )}
+      </div>
+    </details>
   );
 }
 

@@ -3,7 +3,7 @@
   "scripts": {
     "dev": "wrangler dev --env dev",
     "reset-password": "node scripts/reset-password.mjs",
-    "deploy": "wrangler deploy --minify",
+    "deploy": "pnpm run test:coach-release && wrangler deploy --minify",
     "test:agent": "tsx scripts/agent-fixtures.ts",
     "eval:agent": "tsx scripts/agent-live-evaluation.ts",
     "test:agent-access": "tsx scripts/agent-access.ts",
@@ -11,6 +11,7 @@
     "test:telegram-coach": "tsx scripts/telegram-coach-fixtures.ts",
     "test:telegram-coach-webhook": "tsx scripts/telegram-coach-webhook.ts",
     "test:ownership": "tsx scripts/habit-log-ownership.ts && tsx scripts/group-ownership.ts",
+    "test:coach-release": "pnpm run test:agent && pnpm run test:agent-access && pnpm run test:agent-runs && tsx scripts/agent-evaluation-fixtures.ts >/dev/null && pnpm run eval:agent >/dev/null && pnpm run test:telegram-coach && pnpm run test:telegram-coach-webhook && pnpm run test:ownership >/dev/null",
     "lint": "biome lint --write ",
     "format": "biome format --write"
   },

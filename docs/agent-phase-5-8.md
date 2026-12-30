@@ -96,7 +96,26 @@ Verify the habit link opens the correct signed-in page. Confirm `/log`,
 `/status`, reminders and web analysis still work with Telegram coaching off.
 Record redacted outcomes in the [pilot review](agent-phase-5-7.md).
 
-## Check the scoring rubric offline
+## Offline release checks
+
+Run `pnpm run test:coach-release` from `backend/`. The pull request workflow
+runs the same checks before browser tests. `pnpm run deploy` stops before
+Wrangler on the first failure. Calling Wrangler directly bypasses this check.
+Repository branch protection and frontend deployment are separate controls.
+
+Local results (2026-12-30):
+
+- All 120 scripted attempts passed (30 cases × two conditions × two repeats).
+  The script supplies correct observations without calling tools or a judge.
+  This checks scoring and context handling. It cannot measure live accuracy.
+- Separate fixtures passed for access, ownership, untrusted input, tool policy,
+  timeouts, recovery, Telegram consent and delivery. They use synthetic data
+  and scripted transports. No pilot participants or provider spend were involved.
+- In a disposable package with stub executables, a failing access check stopped
+  the command before Wrangler. With all checks passing, the Wrangler stub
+  received the deploy arguments unchanged.
+
+### Check the scoring rubric offline
 
 From `backend/`, run `pnpm exec tsx scripts/agent-evaluation-fixtures.ts`.
 The two scripted versions deliberately include errors and a missing attempt.
@@ -159,6 +178,11 @@ Latency measures the coach loop only; judge time and UI delivery are excluded.
 
 ### 2026-12-30 results
 
+The comparison used `follow-ups-v1`, `habit-analysis-v4` and `gpt-6-luna`
+in both conditions. The report commit (`b39d8a7`) pinned `ai`
+6.0.352 and `@ai-sdk/openai` 3.0.150. These are repository versions; the
+run did not independently record its checkout or installed SDK versions.
+
 All 120 attempts completed. The experimental exchange was present at every
 model step in all 60 history trials. The judge rated every rendered answer.
 
@@ -185,9 +209,9 @@ Both variants missed requests for an earlier week or another habit. The
 selected-habit summary covers two fixed windows, and the response schema can
 only vary clarification for fixed facts. These synthetic results do not measure
 voluntary use. After the owner interview, [Phase 6.1](agent-phase-6.md)
-was approved for deployment. The pilot and evidence follow-ups are deferred.
-Test explicit date selection and explanations for unavailable data
-before adding persistent chat history.
+was approved for deployment. [Phase 6.2](agent-phase-6.md#62--inspect-the-evidence-for-one-answer)
+subsequently shipped date selection and explanations for unavailable evidence.
+The owner pilot and persistent chat history remain deferred.
 
 The judge cost $0.005327 estimated. Including the separate four-attempt
 smoke test ($0.000570), the total estimate was **$0.019388** against

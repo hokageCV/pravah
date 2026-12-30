@@ -120,7 +120,18 @@ fresh consent in that case.
   logs, missing and malformed saved evidence, forged buttons, ownership
   changes, deletion and unchanged model reservations.
 
-No live provider trial, deployment or pilot was run for 6.2.
+### Live checks and release (2026-12-30)
+
+All 120 offline evaluation rows passed. Four live `gpt-6-luna` smoke trials
+on one synthetic scenario passed the rubric. A separate local HTTP test with
+a live provider returned 3 versus 6 logged days and both seven-day snapshots.
+The two provider calls excluded daily records. Changing a log and replaying
+the key returned the same answer without another call. An approved second
+account received `404` without a provider call. No owner pilot was run.
+
+Worker `7310a193-2fd9-4c7d-a7e4-aa878f8a5079` retained all three cron triggers.
+Production returned `200` with the updated disclosure and `401` for an
+unauthenticated analysis. The release uses the existing access settings.
 
 ## Later work — deferred
 

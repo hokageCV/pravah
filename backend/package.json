@@ -10,8 +10,9 @@
     "test:agent-runs": "tsx scripts/agent-run-store.ts && tsx scripts/agent-loop-recovery.ts && tsx scripts/agent-analysis-recovery.ts",
     "test:telegram-coach": "tsx scripts/telegram-coach-fixtures.ts",
     "test:telegram-coach-webhook": "tsx scripts/telegram-coach-webhook.ts",
+    "test:telegram-reminders": "tsx scripts/telegram-reminders.ts",
     "test:ownership": "tsx scripts/habit-log-ownership.ts && tsx scripts/group-ownership.ts",
-    "test:coach-release": "pnpm run test:agent && pnpm run test:agent-access && pnpm run test:agent-runs && tsx scripts/agent-evaluation-fixtures.ts >/dev/null && pnpm run eval:agent >/dev/null && pnpm run test:telegram-coach && pnpm run test:telegram-coach-webhook && pnpm run test:ownership >/dev/null",
+    "test:coach-release": "pnpm run test:agent && pnpm run test:agent-access && pnpm run test:agent-runs && tsx scripts/agent-evaluation-fixtures.ts >/dev/null && pnpm run eval:agent >/dev/null && pnpm run test:telegram-coach && pnpm run test:telegram-coach-webhook && pnpm run test:telegram-reminders && pnpm run test:ownership >/dev/null",
     "lint": "biome lint --write ",
     "format": "biome format --write"
   },

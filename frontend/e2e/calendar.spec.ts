@@ -1,6 +1,92 @@
 import { expect, test } from '@playwright/test';
+import type { Log } from '../src/types';
 import { seedInactiveHabit } from './fixtures';
 import { account, context, habit, login } from './helpers';
+
+test('a December 31 backfill refreshes the January 1 streak and previous-year graph', async ({
+  browser,
+  request,
+}) => {
+  const user = await account(request);
+  const created = await habit(request, user.token);
+  const january1 = '2030-01-01';
+  const december31 = '2029-12-31';
+  await seedInactiveHabit(created.id, '2029-12-01T00:00:00.000Z');
+  const goal = await request.post('http://localhost:8787/goals/', {
+    headers: { Authorization: `Bearer ${user.token}` },
+    data: { habitId: created.id, level: 'A', description: 'Read a chapter' },
+  });
+  expect(goal.status()).toBe(201);
+
+  const browserContext = await context(browser);
+  try {
+    const page = await browserContext.newPage();
+    await page.clock.setFixedTime(new Date(`${january1}T12:00:00.000Z`));
+    const logs: Log[] = [
+      {
+        id: 1,
+        habitId: created.id,
+        date: january1,
+        goalLevel: 'A',
+        createdAt: null,
+        updatedAt: null,
+      },
+    ];
+    // The browser clock is fixed; stub the Worker responses that depend on UTC today.
+    await page.route(/\/habit_logs\/?(?:\?.*)?$/, async (route) => {
+      const request = route.request();
+      if (request.method() === 'POST') {
+        expect(request.postDataJSON()).toEqual({
+          habitId: created.id,
+          goalLevel: 'A',
+          date: december31,
+        });
+        const log = { ...logs[0], id: 2, date: december31 };
+        logs.push(log);
+        await route.fulfill({ status: 201, json: { data: log } });
+        return;
+      }
+
+      const year = new URL(request.url()).searchParams.get('year');
+      await route.fulfill({
+        json: {
+          data: {
+            logs: logs.filter((log) => log.date.slice(0, 4) === year),
+            streakInfo: {
+              currentStreak: logs.length,
+              longestStreak: logs.length,
+            },
+          },
+        },
+      });
+    });
+
+    await login(page, user.email, user.password);
+    await page.getByRole('link', { name: created.name }).click();
+    await expect(page.getByText('1-day streak')).toBeVisible();
+    await page.getByRole('link', { name: 'View all years' }).click();
+    const previousYear = page.getByRole('region', { name: '2029 activity' });
+    await expect(
+      previousYear.getByText('No progress recorded yet.'),
+    ).toBeVisible();
+    await page.getByRole('link', { name: 'Back to habit' }).click();
+
+    await page.getByRole('button', { name: 'Add Progress' }).click();
+    await page
+      .getByRole('combobox', { name: 'Log date' })
+      .selectOption(december31);
+    await page.getByRole('button', { name: 'Save progress' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByText('2-day streak')).toBeVisible();
+
+    await page.getByRole('link', { name: 'View all years' }).click();
+    await expect(
+      previousYear.getByRole('img', { name: `${december31}: Goal A` }),
+    ).toBeVisible();
+  } finally {
+    await browserContext.close();
+  }
+});
 
 test('inactive habit backfill, previous-year history, and a two-day streak', async ({
   browser,

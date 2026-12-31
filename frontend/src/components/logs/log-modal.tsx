@@ -50,11 +50,9 @@ export function LogModal({
 
   const save = useMutation({
     mutationFn: createLog,
-    onSuccess: (log) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['habits', 'weekly-logs'] });
-      queryClient.invalidateQueries({
-        queryKey: ['logs', habit.id, Number(log.date.slice(0, 4))],
-      });
+      queryClient.invalidateQueries({ queryKey: ['logs', habit.id] });
       playLogged();
       closeDialog();
     },

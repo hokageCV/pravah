@@ -9,11 +9,18 @@ import { DeleteGroupHabit } from './delete-group-habit';
 
 type GroupLogGraphProps = {
   groupId: number;
+  currentMonth: Date;
   usersData: MemberHabit[];
 };
 
-export function GroupLogGraph({ groupId, usersData }: GroupLogGraphProps) {
+export function GroupLogGraph({
+  groupId,
+  currentMonth,
+  usersData,
+}: GroupLogGraphProps) {
   let userId = useAuthStore((state) => state.user?.id);
+  const year = currentMonth.getUTCFullYear();
+  const monthIndex = currentMonth.getUTCMonth();
 
   let {
     data: logs,
@@ -21,7 +28,7 @@ export function GroupLogGraph({ groupId, usersData }: GroupLogGraphProps) {
     isError,
     error,
   } = useQuery({
-    queryKey: ['group_logs', groupId],
+    queryKey: ['group_logs', groupId, year, monthIndex + 1],
     queryFn: () => fetchGroupLogs(groupId),
   });
 
@@ -39,11 +46,11 @@ export function GroupLogGraph({ groupId, usersData }: GroupLogGraphProps) {
 
   let logGoalLevels = mapLogToLevels(logs);
 
-  let now = new Date();
-  let year = now.getFullYear();
-  let monthName = now.toLocaleString('default', { month: 'long' });
-  let monthIndex = now.getMonth();
-  let monthData = getMonthData({ year, monthName, index: monthIndex });
+  const monthName = currentMonth.toLocaleDateString(undefined, {
+    month: 'long',
+    timeZone: 'UTC',
+  });
+  const monthData = getMonthData({ year, monthName, index: monthIndex });
 
   return (
     <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>

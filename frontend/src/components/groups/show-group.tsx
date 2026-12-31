@@ -12,6 +12,7 @@ import { fetchJoinedGroups } from './groups.api';
 export function ShowGroup() {
   const { groupId } = useParams({ from: '/groups/$groupId/' });
   const id = Number(groupId);
+  const currentMonth = new Date();
   const userId = useAuthStore((state) => state.user?.id);
   const joined = useQuery({
     queryKey: ['groups', userId],
@@ -47,14 +48,19 @@ export function ShowGroup() {
             <div className='mb-4 flex items-baseline justify-between gap-3'>
               <h2 className='font-semibold text-c-text'>Shared progress</h2>
               <span className='text-sm text-c-text-muted'>
-                {new Date().toLocaleDateString(undefined, {
+                {currentMonth.toLocaleDateString(undefined, {
                   month: 'long',
                   year: 'numeric',
+                  timeZone: 'UTC',
                 })}
               </span>
             </div>
             {activity.data?.length ? (
-              <GroupLogGraph groupId={id} usersData={activity.data} />
+              <GroupLogGraph
+                groupId={id}
+                currentMonth={currentMonth}
+                usersData={activity.data}
+              />
             ) : (
               <p className='text-sm text-c-text-muted'>
                 {activity.error?.message ??
@@ -68,7 +74,7 @@ export function ShowGroup() {
             <h2 className='mb-3 font-semibold text-c-text'>
               Monthly leaderboard
             </h2>
-            <GroupLeaderboard groupId={id} />
+            <GroupLeaderboard groupId={id} currentMonth={currentMonth} />
           </section>
         </>
       ) : (

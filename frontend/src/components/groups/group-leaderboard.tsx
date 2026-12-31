@@ -3,12 +3,15 @@ import { fetchGroupGrades } from './groups.api';
 
 type GroupLeaderboardProps = {
   groupId: number;
+  currentMonth: Date;
 };
 
-export function GroupLeaderboard({ groupId }: GroupLeaderboardProps) {
-  let now = new Date();
-  let year = now.getFullYear();
-  let month = now.getMonth() + 1; // Months are 1-indexed in the backend
+export function GroupLeaderboard({
+  groupId,
+  currentMonth,
+}: GroupLeaderboardProps) {
+  const year = currentMonth.getUTCFullYear();
+  const month = currentMonth.getUTCMonth() + 1;
 
   let {
     data: grades,

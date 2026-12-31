@@ -176,6 +176,32 @@ async function main() {
       { userId: member, username: 'fixture-2', grade: 2 },
     ]);
 
+    await db
+      .insert(habits)
+      .values({ id: 103, userId: owner, name: 'month boundary habit' });
+    await request(owner, `/groups/${otherGroup.id}/habits`, 201, 'POST', {
+      habitId: 103,
+    });
+    await db.insert(habitLogs).values([
+      { habitId: 103, date: '2024-01-31', goalLevel: 'C' },
+      { habitId: 103, date: '2024-02-01', goalLevel: 'A' },
+      { habitId: 103, date: '2024-02-29', goalLevel: 'B' },
+      { habitId: 103, date: '2024-03-01', goalLevel: 'A' },
+    ]);
+    for (const [month, grade] of [
+      [1, 1],
+      [2, 5],
+      [3, 3],
+    ]) {
+      assert.deepEqual(
+        await data(
+          request(owner, `/groups/${otherGroup.id}/grades/2024/${month}`),
+        ),
+        [{ userId: owner, username: 'fixture-1', grade }],
+        `UTC grades for 2024-${month}`,
+      );
+    }
+
     const groupLogs = (actor: number) =>
       data<{ habitId: number; date: string }[]>(request(actor, logsPath));
     assert.deepEqual(await groupLogs(outsider), []);

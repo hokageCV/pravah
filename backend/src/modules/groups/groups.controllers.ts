@@ -171,8 +171,10 @@ export async function getGrades(c: Context) {
     );
   }
 
-  let startDate = new Date(year, month - 1, 1).toISOString().split('T')[0];
-  let endDate = new Date(year, month, 0).toISOString().split('T')[0];
+  const startDate = new Date(Date.UTC(year, month - 1, 1))
+    .toISOString()
+    .slice(0, 10);
+  const endDate = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 
   try {
     let grades = await db
